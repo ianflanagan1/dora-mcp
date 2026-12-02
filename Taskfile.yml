@@ -1,6 +1,11 @@
 version: '3'
 
 tasks:
+  setup:
+    desc: Let direnv load the devbox environment
+    cmds:
+      - if command -v devbox >/dev/null && command -v direnv >/dev/null; then direnv allow; fi
+
   build:
     desc: Compile bin/dora-mcp and bin/dora-seed
     cmds:
