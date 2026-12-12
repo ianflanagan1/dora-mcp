@@ -64,13 +64,13 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	srv := server.New(st, version)
+	mcpServer := server.NewServer(st, version)
 
 	switch *transport {
 	case "stdio":
-		return srv.Run(ctx, &mcp.StdioTransport{})
+		return mcpServer.Run(ctx, &mcp.StdioTransport{})
 	case "http":
-		return serveHTTP(ctx, srv, *addr, logger)
+		return serveHTTP(ctx, mcpServer, *addr, logger)
 	default:
 		return fmt.Errorf("unknown transport %q", *transport)
 	}
@@ -78,8 +78,8 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 
 // serveHTTP serves MCP over Streamable HTTP until ctx is cancelled. It has no
 // authentication, so it must only listen where every caller is trusted.
-func serveHTTP(ctx context.Context, srv *mcp.Server, addr string, logger *slog.Logger) error {
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)
+func serveHTTP(ctx context.Context, mcpServer *mcp.Server, addr string, logger *slog.Logger) error {
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpServer }, nil)
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 
 	errs := make(chan error, 1)

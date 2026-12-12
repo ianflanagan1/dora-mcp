@@ -34,8 +34,8 @@ Use get_dora_metrics for the metrics of a period, compare_dora_metrics to rank s
 Use list_deployments and list_incidents to see the records behind the metrics, get_deployment for one deployment in full, and find_commit to trace a commit to production.
 Use summarise_incidents for incident counts by service, team or severity, including incidents no deployment caused.`
 
-// New returns an MCP server whose tools read from st.
-func New(st *store.Store, version string) *mcp.Server {
+// NewServer returns an MCP server whose tools read from st.
+func NewServer(st *store.Store, version string) *mcp.Server {
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: "dora-mcp", Version: version},
 		&mcp.ServerOptions{Instructions: instructions},

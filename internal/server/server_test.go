@@ -64,7 +64,7 @@ func connect(t *testing.T) *mcp.ClientSession {
 	t.Cleanup(func() { _ = st.Close() })
 
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	if _, err := server.New(st, "test").Connect(t.Context(), serverTransport, nil); err != nil {
+	if _, err := server.NewServer(st, "test").Connect(t.Context(), serverTransport, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil)
