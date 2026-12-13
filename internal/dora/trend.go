@@ -45,17 +45,28 @@ func Buckets(w Window, iv Interval) []Bucket {
 	var buckets []Bucket
 	for start := iv.start(w.From); start.Before(w.To); {
 		end := iv.next(start)
-		b := Bucket{Window: Window{From: start, To: end}}
-		if b.From.Before(w.From) {
-			b.From, b.Partial = w.From, true
-		}
-		if b.To.After(w.To) {
-			b.To, b.Partial = w.To, true
+		b := Bucket{
+			Window:  Window{From: latest(start, w.From), To: earliest(end, w.To)},
+			Partial: start.Before(w.From) || end.After(w.To),
 		}
 		buckets = append(buckets, b)
 		start = end
 	}
 	return buckets
+}
+
+func latest(a time.Time, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func earliest(a time.Time, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // CalculateTrend returns the metrics of each bucket the window splits into,

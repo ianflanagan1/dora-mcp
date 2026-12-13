@@ -84,55 +84,85 @@ type Metrics struct {
 // changes those deployments shipped and the incidents they caused. Records
 // outside that scope are ignored, so callers may pass a superset.
 func Calculate(w Window, deployments []Deployment, changes []Change, incidents []Incident) Metrics {
-	var m Metrics
+	inWindow := deploymentsIn(w, deployments)
+	remediation := remediationCount(inWindow)
+	leadTimes := leadTimes(inWindow, changes)
+	failed, recoveryTimes, unresolved := failures(inWindow, incidents)
+	return Metrics{
+		Deployments:            len(inWindow),
+		DeploymentsPerWeek:     float64(len(inWindow)) / (w.To.Sub(w.From).Hours() / 24 / 7),
+		ChangesDeployed:        len(leadTimes),
+		LeadTimeMedianHours:    percentile(leadTimes, 50),
+		LeadTimeP90Hours:       percentile(leadTimes, 90),
+		FailedDeployments:      failed,
+		ChangeFailureRate:      ratio(failed, len(inWindow)),
+		RecoveredIncidents:     len(recoveryTimes),
+		UnresolvedIncidents:    unresolved,
+		RecoveryMedianHours:    percentile(recoveryTimes, 50),
+		RemediationDeployments: remediation,
+		ReworkRate:             ratio(remediation, len(inWindow)),
+	}
+}
+
+// deploymentsIn returns the deployments made in the window, by id.
+func deploymentsIn(w Window, deployments []Deployment) map[int64]Deployment {
 	inWindow := map[int64]Deployment{}
 	for _, d := range deployments {
-		if d.DeployedAt.Before(w.From) || !d.DeployedAt.Before(w.To) {
-			continue
+		if !d.DeployedAt.Before(w.From) && d.DeployedAt.Before(w.To) {
+			inWindow[d.ID] = d
 		}
-		inWindow[d.ID] = d
-		m.Deployments++
+	}
+	return inWindow
+}
+
+func remediationCount(deployments map[int64]Deployment) int {
+	n := 0
+	for _, d := range deployments {
 		if d.Remediation {
-			m.RemediationDeployments++
+			n++
 		}
 	}
-	m.DeploymentsPerWeek = float64(m.Deployments) / (w.To.Sub(w.From).Hours() / 24 / 7)
+	return n
+}
 
-	var leadTimes []float64
+// leadTimes returns the lead time of each change the deployments shipped.
+func leadTimes(deployments map[int64]Deployment, changes []Change) []float64 {
+	var hours []float64
 	for _, c := range changes {
-		if d, ok := inWindow[c.DeploymentID]; ok {
-			leadTimes = append(leadTimes, d.LeadTimeHours(c))
+		if d, ok := deployments[c.DeploymentID]; ok {
+			hours = append(hours, d.LeadTimeHours(c))
 		}
 	}
-	m.ChangesDeployed = len(leadTimes)
-	m.LeadTimeMedianHours = percentile(leadTimes, 50)
-	m.LeadTimeP90Hours = percentile(leadTimes, 90)
+	return hours
+}
 
+// failures returns how many of the deployments caused an incident, the
+// recovery times of the incidents they caused that are resolved, and how
+// many of those incidents are still open.
+func failures(deployments map[int64]Deployment, incidents []Incident) (int, []float64, int) {
 	failed := map[int64]bool{}
 	var recoveryTimes []float64
+	unresolved := 0
 	for _, i := range incidents {
-		if i.CausedByDeploymentID == nil {
-			continue
-		}
-		if _, ok := inWindow[*i.CausedByDeploymentID]; !ok {
+		if !causedByOneOf(i, deployments) {
 			continue
 		}
 		failed[*i.CausedByDeploymentID] = true
-		if i.ResolvedAt == nil {
-			m.UnresolvedIncidents++
-			continue
+		if r := i.RecoveryHours(); r != nil {
+			recoveryTimes = append(recoveryTimes, *r)
+		} else {
+			unresolved++
 		}
-		recoveryTimes = append(recoveryTimes, *i.RecoveryHours())
 	}
-	m.FailedDeployments = len(failed)
-	m.RecoveredIncidents = len(recoveryTimes)
-	m.RecoveryMedianHours = percentile(recoveryTimes, 50)
+	return len(failed), recoveryTimes, unresolved
+}
 
-	if m.Deployments > 0 {
-		m.ChangeFailureRate = ratio(m.FailedDeployments, m.Deployments)
-		m.ReworkRate = ratio(m.RemediationDeployments, m.Deployments)
+func causedByOneOf(i Incident, deployments map[int64]Deployment) bool {
+	if i.CausedByDeploymentID == nil {
+		return false
 	}
-	return m
+	_, ok := deployments[*i.CausedByDeploymentID]
+	return ok
 }
 
 // percentile returns the p-th percentile of values by linear interpolation
@@ -149,7 +179,11 @@ func percentile(values []float64, p float64) *float64 {
 	return &v
 }
 
+// ratio returns n divided by d, or nil when d is zero.
 func ratio(n int, d int) *float64 {
+	if d == 0 {
+		return nil
+	}
 	v := float64(n) / float64(d)
 	return &v
 }

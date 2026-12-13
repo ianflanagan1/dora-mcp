@@ -47,33 +47,58 @@ func ParseDeploymentOrder(s string) (DeploymentOrder, error) {
 // given, from the changes it shipped and the incidents it caused. Changes and
 // incidents of other deployments are ignored.
 func SummariseDeployments(deployments []Deployment, changes []Change, incidents []Incident) []DeploymentSummary {
-	summaries := make([]DeploymentSummary, len(deployments))
-	index := map[int64]int{}
-	for i, d := range deployments {
-		summaries[i] = DeploymentSummary{Deployment: d, CausedIncidentIDs: []int64{}}
-		index[d.ID] = i
+	changeCounts, longestLeadTimes := shipped(deployments, changes)
+	caused := causedIncidents(deployments, incidents)
+	summaries := make([]DeploymentSummary, 0, len(deployments))
+	for _, d := range deployments {
+		summaries = append(summaries, DeploymentSummary{
+			Deployment:           d,
+			Changes:              changeCounts[d.ID],
+			LongestLeadTimeHours: longestLeadTimes[d.ID],
+			Failed:               len(caused[d.ID]) > 0,
+			CausedIncidentIDs:    append([]int64{}, caused[d.ID]...),
+		})
 	}
+	return summaries
+}
+
+// shipped returns how many changes each deployment shipped, and the lead time
+// of the oldest, by deployment id.
+func shipped(deployments []Deployment, changes []Change) (map[int64]int, map[int64]*float64) {
+	byID := map[int64]Deployment{}
+	for _, d := range deployments {
+		byID[d.ID] = d
+	}
+	counts, longest := map[int64]int{}, map[int64]*float64{}
 	for _, c := range changes {
-		i, ok := index[c.DeploymentID]
+		d, ok := byID[c.DeploymentID]
 		if !ok {
 			continue
 		}
-		s := &summaries[i]
-		s.Changes++
-		if h := s.LeadTimeHours(c); s.LongestLeadTimeHours == nil || h > *s.LongestLeadTimeHours {
-			s.LongestLeadTimeHours = &h
+		counts[d.ID]++
+		if h := d.LeadTimeHours(c); longest[d.ID] == nil || h > *longest[d.ID] {
+			longest[d.ID] = &h
 		}
 	}
-	for _, inc := range incidents {
-		if inc.CausedByDeploymentID == nil {
+	return counts, longest
+}
+
+// causedIncidents returns the ids of the incidents each deployment caused,
+// by deployment id.
+func causedIncidents(deployments []Deployment, incidents []Incident) map[int64][]int64 {
+	caused := map[int64][]int64{}
+	for _, d := range deployments {
+		caused[d.ID] = []int64{}
+	}
+	for _, i := range incidents {
+		if i.CausedByDeploymentID == nil {
 			continue
 		}
-		if i, ok := index[*inc.CausedByDeploymentID]; ok {
-			summaries[i].Failed = true
-			summaries[i].CausedIncidentIDs = append(summaries[i].CausedIncidentIDs, inc.ID)
+		if ids, ok := caused[*i.CausedByDeploymentID]; ok {
+			caused[*i.CausedByDeploymentID] = append(ids, i.ID)
 		}
 	}
-	return summaries
+	return caused
 }
 
 // SelectDeployments returns the deployments that match the filter, in the

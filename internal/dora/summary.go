@@ -39,38 +39,60 @@ type IncidentGroup struct {
 // Every group is listed, including those with no incidents: every severity,
 // or every service or team among services.
 func SummariseIncidents(services []Service, by IncidentGrouping, incidents []Incident) []IncidentGroup {
-	groupOf := func(i Incident) string { return i.Severity }
-	names := []string{string(Sev1), string(Sev2), string(Sev3)}
-	if by != IncidentsBySeverity {
-		serviceGroup := map[string]string{}
-		for _, s := range services {
-			serviceGroup[s.Name] = s.groupName(Grouping(by))
-		}
-		groupOf = func(i Incident) string { return serviceGroup[i.Service] }
-		names = slices.Compact(slices.Sorted(maps.Values(serviceGroup)))
-	}
-
+	groupOf, names := incidentGroups(services, by)
 	byGroup := map[string][]Incident{}
 	for _, i := range incidents {
 		byGroup[groupOf(i)] = append(byGroup[groupOf(i)], i)
 	}
 	groups := []IncidentGroup{}
 	for _, name := range names {
-		g := IncidentGroup{Name: name}
-		var recoveryTimes []float64
-		for _, i := range byGroup[name] {
-			g.Incidents++
-			if i.CausedByDeploymentID != nil {
-				g.CausedByDeployment++
-			}
-			if r := i.RecoveryHours(); r != nil {
-				recoveryTimes = append(recoveryTimes, *r)
-			} else {
-				g.Open++
-			}
-		}
-		g.RecoveryMedianHours = percentile(recoveryTimes, 50)
-		groups = append(groups, g)
+		groups = append(groups, summariseGroup(name, byGroup[name]))
 	}
 	return groups
+}
+
+// incidentGroups returns the group each incident falls into under the
+// grouping, and the names of every group.
+func incidentGroups(services []Service, by IncidentGrouping) (func(Incident) string, []string) {
+	switch by {
+	case IncidentsBySeverity:
+		return func(i Incident) string { return i.Severity }, []string{string(Sev1), string(Sev2), string(Sev3)}
+	case IncidentsByService:
+		return serviceGroups(services, GroupByService)
+	case IncidentsByTeam:
+		return serviceGroups(services, GroupByTeam)
+	}
+	panic(fmt.Sprintf("unknown incident grouping %q", by))
+}
+
+// serviceGroups returns the group each incident falls into by its service,
+// and the names of every group the services fall into.
+func serviceGroups(services []Service, by Grouping) (func(Incident) string, []string) {
+	serviceGroup := map[string]string{}
+	for _, s := range services {
+		serviceGroup[s.Name] = s.groupName(by)
+	}
+	return func(i Incident) string { return serviceGroup[i.Service] }, slices.Compact(slices.Sorted(maps.Values(serviceGroup)))
+}
+
+func summariseGroup(name string, incidents []Incident) IncidentGroup {
+	var recoveryTimes []float64
+	open, causedByDeployment := 0, 0
+	for _, i := range incidents {
+		if i.CausedByDeploymentID != nil {
+			causedByDeployment++
+		}
+		if r := i.RecoveryHours(); r != nil {
+			recoveryTimes = append(recoveryTimes, *r)
+		} else {
+			open++
+		}
+	}
+	return IncidentGroup{
+		Name:                name,
+		Incidents:           len(incidents),
+		Open:                open,
+		CausedByDeployment:  causedByDeployment,
+		RecoveryMedianHours: percentile(recoveryTimes, 50),
+	}
 }
