@@ -10,15 +10,21 @@ import (
 func sampleIncidents() []dora.Incident {
 	return []dora.Incident{
 		{
-			ID: 1, CausedByDeploymentID: new(int64(1)), Severity: "sev2",
+			ID: 1, Service: "", CausedByDeploymentID: new(int64(1)), Severity: "sev2", Title: "",
 			StartedAt: at("2026-03-02T10:00:00Z"), ResolvedAt: new(at("2026-03-02T13:00:00Z")),
 		},
-		{ID: 2, Severity: "sev3", StartedAt: at("2026-03-03T10:00:00Z")},
 		{
-			ID: 3, CausedByDeploymentID: new(int64(2)), Severity: "sev1",
+			ID: 2, Service: "", CausedByDeploymentID: nil, Severity: "sev3", Title: "",
+			StartedAt: at("2026-03-03T10:00:00Z"), ResolvedAt: nil,
+		},
+		{
+			ID: 3, Service: "", CausedByDeploymentID: new(int64(2)), Severity: "sev1", Title: "",
 			StartedAt: at("2026-03-04T10:00:00Z"), ResolvedAt: new(at("2026-03-04T18:00:00Z")),
 		},
-		{ID: 4, CausedByDeploymentID: new(int64(3)), Severity: "sev2", StartedAt: at("2026-03-05T10:00:00Z")},
+		{
+			ID: 4, Service: "", CausedByDeploymentID: new(int64(3)), Severity: "sev2", Title: "",
+			StartedAt: at("2026-03-05T10:00:00Z"), ResolvedAt: nil,
+		},
 	}
 }
 

@@ -23,15 +23,18 @@ func at(s string) time.Time {
 }
 
 func deployment(id int64, deployedAt string) dora.Deployment {
-	return dora.Deployment{ID: id, Service: "api", DeployedAt: at(deployedAt)}
+	return dora.Deployment{ID: id, Service: "api", DeployedAt: at(deployedAt), Remediation: false}
 }
 
 func incident(causedBy int64, startedAt string, resolvedAt string) dora.Incident {
-	i := dora.Incident{CausedByDeploymentID: &causedBy, StartedAt: at(startedAt)}
+	var resolved *time.Time
 	if resolvedAt != "" {
-		i.ResolvedAt = new(at(resolvedAt))
+		resolved = new(at(resolvedAt))
 	}
-	return i
+	return dora.Incident{
+		ID: 0, Service: "", CausedByDeploymentID: &causedBy, Severity: "", Title: "",
+		StartedAt: at(startedAt), ResolvedAt: resolved,
+	}
 }
 
 func assertFloat(t *testing.T, name string, got *float64, want float64) {
@@ -74,9 +77,9 @@ func TestDeploymentFrequencyIsDeploymentsPerWeekOfTheWindow(t *testing.T) {
 func TestLeadTimeIsMeasuredFromCommitToTheDeploymentThatShippedIt(t *testing.T) {
 	deployments := []dora.Deployment{deployment(1, "2026-03-04T12:00:00Z")}
 	changes := []dora.Change{
-		{DeploymentID: 1, CommittedAt: at("2026-03-04T10:00:00Z")},
-		{DeploymentID: 1, CommittedAt: at("2026-03-04T08:00:00Z")},
-		{DeploymentID: 1, CommittedAt: at("2026-03-03T12:00:00Z")},
+		{ID: 0, DeploymentID: 1, SHA: "", CommittedAt: at("2026-03-04T10:00:00Z")},
+		{ID: 0, DeploymentID: 1, SHA: "", CommittedAt: at("2026-03-04T08:00:00Z")},
+		{ID: 0, DeploymentID: 1, SHA: "", CommittedAt: at("2026-03-03T12:00:00Z")},
 	}
 
 	m := dora.Calculate(week(), deployments, changes, nil)
@@ -90,7 +93,7 @@ func TestLeadTimeIsMeasuredFromCommitToTheDeploymentThatShippedIt(t *testing.T) 
 
 func TestChangesShippedByDeploymentsOutsideTheWindowAreIgnored(t *testing.T) {
 	deployments := []dora.Deployment{deployment(1, "2026-03-10T12:00:00Z")}
-	changes := []dora.Change{{DeploymentID: 1, CommittedAt: at("2026-03-04T10:00:00Z")}}
+	changes := []dora.Change{{ID: 0, DeploymentID: 1, SHA: "", CommittedAt: at("2026-03-04T10:00:00Z")}}
 
 	m := dora.Calculate(week(), deployments, changes, nil)
 
@@ -122,7 +125,10 @@ func TestChangeFailureRateIsTheShareOfDeploymentsThatCausedAnIncident(t *testing
 
 func TestIncidentsNoDeploymentCausedDoNotCountAsFailures(t *testing.T) {
 	deployments := []dora.Deployment{deployment(1, "2026-03-02T10:00:00Z")}
-	incidents := []dora.Incident{{StartedAt: at("2026-03-02T11:00:00Z")}}
+	incidents := []dora.Incident{{
+		ID: 0, Service: "", CausedByDeploymentID: nil, Severity: "", Title: "",
+		StartedAt: at("2026-03-02T11:00:00Z"), ResolvedAt: nil,
+	}}
 
 	m := dora.Calculate(week(), deployments, nil, incidents)
 

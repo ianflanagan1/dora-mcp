@@ -209,11 +209,11 @@ func (h handlers) listServices(ctx context.Context, _ *mcp.CallToolRequest, _ st
 	if err != nil {
 		return nil, ServicesResult{}, err
 	}
-	result := ServicesResult{Services: services}
+	dataFrom, dataTo := "", ""
 	if !first.IsZero() {
-		result.DataFrom, result.DataTo = first.Format(dateLayout), last.Format(dateLayout)
+		dataFrom, dataTo = first.Format(dateLayout), last.Format(dateLayout)
 	}
-	return nil, result, nil
+	return nil, ServicesResult{Services: services, DataFrom: dataFrom, DataTo: dataTo}, nil
 }
 
 // MetricsResult is the output of get_dora_metrics.
@@ -255,7 +255,7 @@ func (h handlers) compareDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest
 	if err != nil {
 		return nil, CompareResult{}, err
 	}
-	f, err := h.filter(ctx, Period{From: in.From, To: in.To, Team: in.Team})
+	f, err := h.filter(ctx, Period{From: in.From, To: in.To, Service: "", Team: in.Team})
 	if err != nil {
 		return nil, CompareResult{}, err
 	}

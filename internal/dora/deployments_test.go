@@ -8,7 +8,7 @@ import (
 )
 
 func change(deploymentID int64, committedAt string) dora.Change {
-	return dora.Change{DeploymentID: deploymentID, CommittedAt: at(committedAt)}
+	return dora.Change{ID: 0, DeploymentID: deploymentID, SHA: "", CommittedAt: at(committedAt)}
 }
 
 // summaries has deployment 1 ship two changes and cause two incidents,
@@ -29,7 +29,10 @@ func summaries() []dora.DeploymentSummary {
 			change(1, "2026-03-01T22:00:00Z"),
 			change(2, "2026-03-01T10:00:00Z"),
 		},
-		[]dora.Incident{causedBy1(7), causedBy1(8), {ID: 9, StartedAt: at("2026-03-03T11:00:00Z")}})
+		[]dora.Incident{causedBy1(7), causedBy1(8), {
+			ID: 9, Service: "", CausedByDeploymentID: nil, Severity: "", Title: "",
+			StartedAt: at("2026-03-03T11:00:00Z"), ResolvedAt: nil,
+		}})
 }
 
 func deploymentIDs(ds []dora.DeploymentSummary) []int64 {
@@ -67,11 +70,11 @@ func TestDeploymentsAreSelectedByWhetherTheyFailedAndWhetherTheyWereRemediation(
 		filter dora.DeploymentFilter
 		want   []int64
 	}{
-		{"an empty filter selects every deployment", dora.DeploymentFilter{}, []int64{1, 2, 3}},
-		{"failed selects those that caused an incident", dora.DeploymentFilter{Failed: &yes}, []int64{1}},
-		{"not failed selects those that caused none", dora.DeploymentFilter{Failed: &no}, []int64{2, 3}},
-		{"remediation selects remediation", dora.DeploymentFilter{Remediation: &yes}, []int64{3}},
-		{"not remediation selects planned work", dora.DeploymentFilter{Remediation: &no}, []int64{1, 2}},
+		{"an empty filter selects every deployment", dora.DeploymentFilter{Failed: nil, Remediation: nil}, []int64{1, 2, 3}},
+		{"failed selects those that caused an incident", dora.DeploymentFilter{Failed: &yes, Remediation: nil}, []int64{1}},
+		{"not failed selects those that caused none", dora.DeploymentFilter{Failed: &no, Remediation: nil}, []int64{2, 3}},
+		{"remediation selects remediation", dora.DeploymentFilter{Failed: nil, Remediation: &yes}, []int64{3}},
+		{"not remediation selects planned work", dora.DeploymentFilter{Failed: nil, Remediation: &no}, []int64{1, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := deploymentIDs(dora.SelectDeployments(summaries(), tc.filter)); !slices.Equal(got, tc.want) {

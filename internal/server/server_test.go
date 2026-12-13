@@ -28,12 +28,12 @@ func fixture() dora.Records {
 	return dora.Records{
 		Services: []dora.Service{{Name: "api", Team: "Core"}, {Name: "web", Team: "Front"}, {Name: "worker", Team: "Core"}},
 		Deployments: []dora.Deployment{
-			{ID: 1, Service: "api", DeployedAt: at("2026-03-02T10:00:00Z")},
+			{ID: 1, Service: "api", DeployedAt: at("2026-03-02T10:00:00Z"), Remediation: false},
 			{ID: 2, Service: "api", DeployedAt: at("2026-03-03T10:00:00Z"), Remediation: true},
-			{ID: 3, Service: "web", DeployedAt: at("2026-03-04T10:00:00Z")},
-			{ID: 4, Service: "api", DeployedAt: at("2026-03-08T23:00:00Z")},
-			{ID: 5, Service: "worker", DeployedAt: at("2026-03-05T10:00:00Z")},
-			{ID: 6, Service: "web", DeployedAt: at("2026-03-08T22:00:00Z")},
+			{ID: 3, Service: "web", DeployedAt: at("2026-03-04T10:00:00Z"), Remediation: false},
+			{ID: 4, Service: "api", DeployedAt: at("2026-03-08T23:00:00Z"), Remediation: false},
+			{ID: 5, Service: "worker", DeployedAt: at("2026-03-05T10:00:00Z"), Remediation: false},
+			{ID: 6, Service: "web", DeployedAt: at("2026-03-08T22:00:00Z"), Remediation: false},
 		},
 		Changes: []dora.Change{
 			{ID: 1, DeploymentID: 1, SHA: "aaaaaaaa11111111", CommittedAt: at("2026-03-02T08:00:00Z")},
@@ -44,7 +44,10 @@ func fixture() dora.Records {
 				ID: 1, Service: "api", CausedByDeploymentID: new(int64(1)), Severity: "sev2", Title: "Errors",
 				StartedAt: at("2026-03-02T11:00:00Z"), ResolvedAt: new(at("2026-03-02T14:00:00Z")),
 			},
-			{ID: 2, Service: "web", Severity: "sev3", Title: "Network blip", StartedAt: at("2026-03-05T09:00:00Z")},
+			{
+				ID: 2, Service: "web", CausedByDeploymentID: nil, Severity: "sev3", Title: "Network blip",
+				StartedAt: at("2026-03-05T09:00:00Z"), ResolvedAt: nil,
+			},
 			{
 				ID: 3, Service: "worker", CausedByDeploymentID: new(int64(5)), Severity: "sev1", Title: "Jobs stuck",
 				StartedAt: at("2026-03-05T11:00:00Z"), ResolvedAt: new(at("2026-03-05T12:00:00Z")),

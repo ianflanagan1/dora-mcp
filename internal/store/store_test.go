@@ -27,10 +27,10 @@ func fixture() dora.Records {
 	return dora.Records{
 		Services: []dora.Service{{Name: "api", Team: "Core"}, {Name: "web", Team: "Front"}},
 		Deployments: []dora.Deployment{
-			{ID: 1, Service: "api", DeployedAt: at("2026-03-01T10:00:00Z")},
+			{ID: 1, Service: "api", DeployedAt: at("2026-03-01T10:00:00Z"), Remediation: false},
 			{ID: 2, Service: "api", DeployedAt: at("2026-03-03T10:00:00Z"), Remediation: true},
-			{ID: 3, Service: "web", DeployedAt: at("2026-03-04T10:00:00Z")},
-			{ID: 4, Service: "api", DeployedAt: at("2026-03-10T10:00:00Z")},
+			{ID: 3, Service: "web", DeployedAt: at("2026-03-04T10:00:00Z"), Remediation: false},
+			{ID: 4, Service: "api", DeployedAt: at("2026-03-10T10:00:00Z"), Remediation: false},
 		},
 		Changes: []dora.Change{
 			{ID: 1, DeploymentID: 2, SHA: "aaa", CommittedAt: at("2026-03-03T08:00:00Z")},
@@ -42,12 +42,12 @@ func fixture() dora.Records {
 				StartedAt: at("2026-03-02T09:00:00Z"), ResolvedAt: new(at("2026-03-02T10:00:00Z")),
 			},
 			{
-				ID: 3, Service: "web", Severity: "sev3", Title: "Network blip",
+				ID: 3, Service: "web", CausedByDeploymentID: nil, Severity: "sev3", Title: "Network blip",
 				StartedAt: at("2026-03-05T09:00:00Z"), ResolvedAt: new(at("2026-03-05T09:30:00Z")),
 			},
 			{
 				ID: 2, Service: "api", CausedByDeploymentID: new(int64(2)), Severity: "sev1", Title: "After the week",
-				StartedAt: at("2026-03-09T09:00:00Z"),
+				StartedAt: at("2026-03-09T09:00:00Z"), ResolvedAt: nil,
 			},
 		},
 	}
@@ -109,7 +109,7 @@ func TestOpeningAMissingDatabaseReportsItIsNotFound(t *testing.T) {
 
 func TestACreatedDatabaseHoldsExactlyTheRecordsItWasGiven(t *testing.T) {
 	s := openFixture(t)
-	all := store.Filter{Window: allTime()}
+	all := store.Filter{Service: "", Team: "", Window: allTime()}
 
 	deployments, err := s.Deployments(t.Context(), all)
 	if err != nil {
@@ -194,13 +194,13 @@ func TestDataRangeSpansTheFirstToTheLastDeployment(t *testing.T) {
 func TestDeploymentsAreSelectedByWindowAndService(t *testing.T) {
 	s := openFixture(t)
 
-	all, err := s.Deployments(t.Context(), store.Filter{Window: week()})
+	all, err := s.Deployments(t.Context(), store.Filter{Service: "", Team: "", Window: week()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertIDs(t, ids(all, deploymentID), []int64{2, 3})
 
-	api, err := s.Deployments(t.Context(), store.Filter{Window: week(), Service: "api"})
+	api, err := s.Deployments(t.Context(), store.Filter{Service: "api", Team: "", Window: week()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestDeploymentsAreSelectedByWindowAndService(t *testing.T) {
 
 func TestRecordsAreSelectedByTeam(t *testing.T) {
 	s := openFixture(t)
-	core := store.Filter{Window: allTime(), Team: "Core"}
+	core := store.Filter{Service: "", Team: "Core", Window: allTime()}
 
 	deployments, err := s.Deployments(t.Context(), core)
 	if err != nil {
@@ -232,7 +232,7 @@ func TestRecordsAreSelectedByTeam(t *testing.T) {
 	}
 	assertIDs(t, ids(incidents, incidentID), []int64{1, 2})
 
-	caused, err := s.IncidentsCausedByDeployments(t.Context(), store.Filter{Window: allTime(), Team: "Front"})
+	caused, err := s.IncidentsCausedByDeployments(t.Context(), store.Filter{Service: "", Team: "Front", Window: allTime()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestRecordsAreSelectedByTeam(t *testing.T) {
 }
 
 func TestChangesAreSelectedByWhenTheirDeploymentWasMade(t *testing.T) {
-	changes, err := openFixture(t).Changes(t.Context(), store.Filter{Window: week()})
+	changes, err := openFixture(t).Changes(t.Context(), store.Filter{Service: "", Team: "", Window: week()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestChangesAreSelectedByWhenTheirDeploymentWasMade(t *testing.T) {
 }
 
 func TestIncidentsAreSelectedByWhenTheyStarted(t *testing.T) {
-	incidents, err := openFixture(t).Incidents(t.Context(), store.Filter{Window: week()})
+	incidents, err := openFixture(t).Incidents(t.Context(), store.Filter{Service: "", Team: "", Window: week()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestIncidentsAreSelectedByWhenTheyStarted(t *testing.T) {
 }
 
 func TestIncidentsCausedByDeploymentsAreSelectedByWhenTheDeploymentWasMade(t *testing.T) {
-	incidents, err := openFixture(t).IncidentsCausedByDeployments(t.Context(), store.Filter{Window: week()})
+	incidents, err := openFixture(t).IncidentsCausedByDeployments(t.Context(), store.Filter{Service: "", Team: "", Window: week()})
 	if err != nil {
 		t.Fatal(err)
 	}

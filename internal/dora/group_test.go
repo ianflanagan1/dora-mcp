@@ -17,7 +17,7 @@ func services() []dora.Service {
 }
 
 func deploymentOf(service string, id int64, deployedAt string) dora.Deployment {
-	return dora.Deployment{ID: id, Service: service, DeployedAt: at(deployedAt)}
+	return dora.Deployment{ID: id, Service: service, DeployedAt: at(deployedAt), Remediation: false}
 }
 
 // groupDeployments and groupIncidents have api fail one deployment of two,
