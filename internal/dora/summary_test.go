@@ -56,8 +56,10 @@ func TestIncidentsByTeamCountOpenAndDeploymentCausedOnesAndTakeTheMedianRecovery
 }
 
 func TestAnIncidentGroupingIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
-	if got, err := dora.ParseIncidentGrouping("severity"); err != nil || got != dora.IncidentsBySeverity {
-		t.Errorf("ParseIncidentGrouping(severity) = %q, %v, want severity", got, err)
+	if got, err := dora.ParseIncidentGrouping("severity"); err != nil {
+		t.Errorf("ParseIncidentGrouping(severity): %v", err)
+	} else if got != dora.IncidentsBySeverity {
+		t.Errorf("ParseIncidentGrouping(severity) = %q, want severity", got)
 	}
 	if _, err := dora.ParseIncidentGrouping("colour"); err == nil {
 		t.Error("ParseIncidentGrouping(colour) succeeded, want an error")

@@ -80,8 +80,10 @@ func TestEachPointOfATrendCoversOnlyTheDeploymentsInItsBucket(t *testing.T) {
 }
 
 func TestAnIntervalIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
-	if got, err := dora.ParseInterval("quarter"); err != nil || got != dora.Quarterly {
-		t.Errorf("ParseInterval(quarter) = %q, %v, want quarter", got, err)
+	if got, err := dora.ParseInterval("quarter"); err != nil {
+		t.Errorf("ParseInterval(quarter): %v", err)
+	} else if got != dora.Quarterly {
+		t.Errorf("ParseInterval(quarter) = %q, want quarter", got)
 	}
 	if _, err := dora.ParseInterval("fortnight"); err == nil {
 		t.Error("ParseInterval(fortnight) succeeded, want an error")
