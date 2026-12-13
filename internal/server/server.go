@@ -419,9 +419,8 @@ func (h handlers) findCommit(ctx context.Context, _ *mcp.CallToolRequest, in Fin
 	if err != nil {
 		return nil, FindCommitResult{}, err
 	}
-	changes, truncated := truncate(changes, maxCommits)
-	result := FindCommitResult{Commits: []ShippedCommit{}, Truncated: truncated}
-	for _, c := range changes {
+	result := FindCommitResult{Commits: []ShippedCommit{}, Truncated: len(changes) > maxCommits}
+	for _, c := range firstOf(changes, maxCommits) {
 		d, ok, err := h.store.Deployment(ctx, c.DeploymentID)
 		if err != nil {
 			return nil, FindCommitResult{}, err
@@ -508,8 +507,8 @@ func (h handlers) listDeployments(ctx context.Context, _ *mcp.CallToolRequest, i
 	}
 	summaries := dora.SelectDeployments(dora.SummariseDeployments(r.Deployments, r.Changes, r.Incidents),
 		dora.DeploymentFilter{Failed: in.Failed, Remediation: in.Remediation})
-	kept, truncated := truncate(dora.SortDeployments(summaries, order), limit)
-	return nil, DeploymentsResult{Deployments: kept, Truncated: truncated}, nil
+	sorted := dora.SortDeployments(summaries, order)
+	return nil, DeploymentsResult{Deployments: firstOf(sorted, limit), Truncated: len(sorted) > limit}, nil
 }
 
 // IncidentWindow is which time of an incident the period of a listing
@@ -579,12 +578,12 @@ func (h handlers) listIncidents(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, IncidentsResult{}, err
 	}
 	incidents = dora.SelectIncidents(incidents, severity, status, cause)
-	kept, truncated := truncate(dora.SortIncidents(incidents, order), limit)
+	sorted := dora.SortIncidents(incidents, order)
 	rows := []IncidentRow{}
-	for _, i := range kept {
+	for _, i := range firstOf(sorted, limit) {
 		rows = append(rows, IncidentRow{Incident: i, RecoveryHours: i.RecoveryHours()})
 	}
-	return nil, IncidentsResult{Incidents: rows, Truncated: truncated}, nil
+	return nil, IncidentsResult{Incidents: rows, Truncated: len(sorted) > limit}, nil
 }
 
 // listFilter checks a listing's input and turns it into a store filter and
@@ -598,7 +597,10 @@ func (h handlers) listFilter(ctx context.Context, in ListInput) (store.Filter, i
 		return store.Filter{}, 0, fmt.Errorf("limit must be between 1 and %d, got %d", maxLimit, in.Limit)
 	}
 	f, err := h.filter(ctx, in.Period)
-	return f, limit, err
+	if err != nil {
+		return store.Filter{}, 0, err
+	}
+	return f, limit, nil
 }
 
 // parseArgument parses the value given for the argument name, with an error
@@ -626,9 +628,8 @@ func parseOptionalArgument[T any](name string, value string, absent T, parse fun
 	return parsed, nil
 }
 
-func truncate[T any](items []T, limit int) ([]T, bool) {
-	if len(items) > limit {
-		return items[:limit], true
-	}
-	return items, false
+// firstOf returns the first limit items, or all of them when there are no
+// more than limit.
+func firstOf[T any](items []T, limit int) []T {
+	return items[:min(len(items), limit)]
 }
