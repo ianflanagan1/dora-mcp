@@ -41,12 +41,52 @@ const (
 // IncidentOrder is the order incidents are listed in.
 type IncidentOrder string
 
-// The orders incidents can be listed in. The zero value is oldest first.
+// The orders incidents can be listed in.
 const (
 	IncidentsOldestFirst IncidentOrder = "oldest_first"
 	IncidentsNewestFirst IncidentOrder = "newest_first"
 	LongestRecovery      IncidentOrder = "longest_recovery"
 )
+
+// ParseSeverity parses the name of a severity: sev1, sev2 or sev3.
+func ParseSeverity(s string) (Severity, error) {
+	switch s {
+	case string(Sev1), string(Sev2), string(Sev3):
+		return Severity(s), nil
+	default:
+		return "", fmt.Errorf("must be %s, %s or %s, got %q", Sev1, Sev2, Sev3, s)
+	}
+}
+
+// ParseStatus parses the name of a status: open or resolved.
+func ParseStatus(s string) (Status, error) {
+	switch s {
+	case string(Open), string(Resolved):
+		return Status(s), nil
+	default:
+		return "", fmt.Errorf("must be %s or %s, got %q", Open, Resolved, s)
+	}
+}
+
+// ParseCause parses the name of a cause: deployment or none.
+func ParseCause(s string) (Cause, error) {
+	switch s {
+	case string(CausedByDeployment), string(CausedByNothing):
+		return Cause(s), nil
+	default:
+		return "", fmt.Errorf("must be %s or %s, got %q", CausedByDeployment, CausedByNothing, s)
+	}
+}
+
+// ParseIncidentOrder parses the name of an order incidents can be listed in.
+func ParseIncidentOrder(s string) (IncidentOrder, error) {
+	switch s {
+	case string(IncidentsOldestFirst), string(IncidentsNewestFirst), string(LongestRecovery):
+		return IncidentOrder(s), nil
+	default:
+		return "", fmt.Errorf("must be %s, %s or %s, got %q", IncidentsOldestFirst, IncidentsNewestFirst, LongestRecovery, s)
+	}
+}
 
 // RecoveryHours returns the hours from the incident's start to its
 // resolution, or nil while it is open.

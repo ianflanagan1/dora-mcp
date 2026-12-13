@@ -54,3 +54,12 @@ func TestIncidentsByTeamCountOpenAndDeploymentCausedOnesAndTakeTheMedianRecovery
 	// Resolved in 3 and 8 hours.
 	assertFloat(t, "Core recovery median", core.RecoveryMedianHours, 5.5)
 }
+
+func TestAnIncidentGroupingIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
+	if got, err := dora.ParseIncidentGrouping("severity"); err != nil || got != dora.IncidentsBySeverity {
+		t.Errorf("ParseIncidentGrouping(severity) = %q, %v, want severity", got, err)
+	}
+	if _, err := dora.ParseIncidentGrouping("colour"); err == nil {
+		t.Error("ParseIncidentGrouping(colour) succeeded, want an error")
+	}
+}

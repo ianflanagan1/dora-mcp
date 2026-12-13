@@ -5,8 +5,8 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -56,21 +56,27 @@ func NewServer(st *store.Store, version string) *mcp.Server {
 		Description: "Calculate the DORA metrics for deployments made between two dates side by side, for each service or each team, " +
 			"to rank them or find the best and worst. A team's metrics pool the deployments of all its services. " +
 			"Give team to compare only that team's services.",
-		InputSchema: inputSchema[CompareInput](),
+		InputSchema: inputSchema[CompareInput](map[string][]any{
+			"group_by": {string(dora.GroupByService), string(dora.GroupByTeam)},
+		}),
 	}), h.compareDoraMetrics)
 	mcp.AddTool(s, readOnly(&mcp.Tool{
 		Name: "get_dora_trend",
 		Description: "Calculate the DORA metrics for each week, month or quarter between two dates, to see whether they are improving. " +
 			"Buckets are calendar periods in UTC, and weeks start on Monday. A bucket the dates cut short is marked partial. " +
 			fmt.Sprintf("At most %d buckets.", maxBuckets),
-		InputSchema: inputSchema[TrendInput](),
+		InputSchema: inputSchema[TrendInput](map[string][]any{
+			"interval": {string(dora.Weekly), string(dora.Monthly), string(dora.Quarterly)},
+		}),
 	}), h.getDoraTrend)
 	mcp.AddTool(s, readOnly(&mcp.Tool{
 		Name: "list_deployments",
 		Description: "List production deployments made between two dates, oldest first unless sorted otherwise, " +
 			"each with the number of commits it shipped, its longest lead time and the incidents it caused. " +
 			"Filter by failed to see the deployments behind a change failure rate, or by remediation for those behind a rework rate.",
-		InputSchema: inputSchema[DeploymentsInput](),
+		InputSchema: inputSchema[DeploymentsInput](map[string][]any{
+			"sort": {string(dora.DeploymentsOldestFirst), string(dora.DeploymentsNewestFirst), string(dora.LongestLeadTime)},
+		}),
 	}), h.listDeployments)
 	mcp.AddTool(s, readOnly(&mcp.Tool{
 		Name: "list_incidents",
@@ -78,13 +84,21 @@ func NewServer(st *store.Store, version string) *mcp.Server {
 			"with window_applies_to=causing_deployment it lists those caused by deployments made between them, " +
 			"which are the incidents behind that period's change failure rate and recovery time. " +
 			"caused_by_deployment_id is null for incidents no deployment caused, and resolved_at and recovery_hours are null for open incidents.",
-		InputSchema: inputSchema[IncidentsInput](),
+		InputSchema: inputSchema[IncidentsInput](map[string][]any{
+			"window_applies_to": {string(ByIncidentStart), string(ByCausingDeployment)},
+			"severity":          {string(dora.Sev1), string(dora.Sev2), string(dora.Sev3)},
+			"status":            {string(dora.Open), string(dora.Resolved)},
+			"caused_by":         {string(dora.CausedByDeployment), string(dora.CausedByNothing)},
+			"sort":              {string(dora.IncidentsOldestFirst), string(dora.IncidentsNewestFirst), string(dora.LongestRecovery)},
+		}),
 	}), h.listIncidents)
 	mcp.AddTool(s, readOnly(&mcp.Tool{
 		Name: "summarise_incidents",
 		Description: "Count the incidents that started between two dates for each service, team or severity: how many, how many are open, " +
 			"how many a deployment caused, and the median recovery time. Unlike the DORA metrics, it includes incidents no deployment caused.",
-		InputSchema: inputSchema[SummariseInput](),
+		InputSchema: inputSchema[SummariseInput](map[string][]any{
+			"group_by": {string(dora.IncidentsByService), string(dora.IncidentsByTeam), string(dora.IncidentsBySeverity)},
+		}),
 	}), h.summariseIncidents)
 	mcp.AddTool(s, readOnly(&mcp.Tool{
 		Name:        "get_deployment",
@@ -98,33 +112,19 @@ func NewServer(st *store.Store, version string) *mcp.Server {
 	return s
 }
 
-// choices gives the schema of each argument type that takes one of a fixed
-// set of values, so that the model is shown the values it may use.
-var choices = map[reflect.Type]*jsonschema.Schema{
-	reflect.TypeFor[dora.Grouping]():         enum(dora.GroupByService, dora.GroupByTeam),
-	reflect.TypeFor[dora.Interval]():         enum(dora.Weekly, dora.Monthly, dora.Quarterly),
-	reflect.TypeFor[dora.Severity]():         enum(dora.Sev1, dora.Sev2, dora.Sev3),
-	reflect.TypeFor[dora.Status]():           enum(dora.Open, dora.Resolved),
-	reflect.TypeFor[dora.Cause]():            enum(dora.CausedByDeployment, dora.CausedByNothing),
-	reflect.TypeFor[dora.IncidentOrder]():    enum(dora.IncidentsOldestFirst, dora.IncidentsNewestFirst, dora.LongestRecovery),
-	reflect.TypeFor[dora.IncidentGrouping](): enum(dora.IncidentsByService, dora.IncidentsByTeam, dora.IncidentsBySeverity),
-	reflect.TypeFor[IncidentWindow]():        enum(ByIncidentStart, ByCausingDeployment),
-	reflect.TypeFor[dora.DeploymentOrder]():  enum(dora.DeploymentsOldestFirst, dora.DeploymentsNewestFirst, dora.LongestLeadTime),
-}
-
-func enum[T ~string](values ...T) *jsonschema.Schema {
-	s := &jsonschema.Schema{Type: "string"}
-	for _, v := range values {
-		s.Enum = append(s.Enum, string(v))
-	}
-	return s
-}
-
-// inputSchema is the schema of a tool's input, with its choices filled in.
-func inputSchema[In any]() *jsonschema.Schema {
-	s, err := jsonschema.For[In](&jsonschema.ForOptions{TypeSchemas: choices})
+// inputSchema is the schema of a tool's input, with the values each argument
+// in choices may take, so that the model is shown the values it may use.
+func inputSchema[In any](choices map[string][]any) *jsonschema.Schema {
+	s, err := jsonschema.For[In](nil)
 	if err != nil {
 		panic(fmt.Sprintf("input schema: %v", err))
+	}
+	for name, values := range choices {
+		property, ok := s.Properties[name]
+		if !ok {
+			panic(fmt.Sprintf("input schema: no argument %q", name))
+		}
+		property.Enum = values
 	}
 	return s
 }
@@ -226,21 +226,25 @@ func (h handlers) getDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest, p 
 
 // CompareInput selects the metrics compare_dora_metrics compares.
 type CompareInput struct {
-	From    string        `json:"from" jsonschema:"first day, as YYYY-MM-DD"`
-	To      string        `json:"to" jsonschema:"last day, as YYYY-MM-DD; the period includes this whole day"`
-	GroupBy dora.Grouping `json:"group_by" jsonschema:"whether to compare services or teams"`
-	Team    string        `json:"team,omitempty" jsonschema:"a team name from list_services, to compare only its services; omit for every team"`
+	From    string `json:"from" jsonschema:"first day, as YYYY-MM-DD"`
+	To      string `json:"to" jsonschema:"last day, as YYYY-MM-DD; the period includes this whole day"`
+	GroupBy string `json:"group_by" jsonschema:"whether to compare services or teams"`
+	Team    string `json:"team,omitempty" jsonschema:"a team name from list_services, to compare only its services; omit for every team"`
 }
 
 // CompareResult is the output of compare_dora_metrics.
 type CompareResult struct {
 	From    string              `json:"from"`
 	To      string              `json:"to"`
-	GroupBy dora.Grouping       `json:"group_by"`
+	GroupBy string              `json:"group_by"`
 	Groups  []dora.GroupMetrics `json:"groups" jsonschema:"one entry per service or team, ordered by name"`
 }
 
 func (h handlers) compareDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest, in CompareInput) (*mcp.CallToolResult, CompareResult, error) {
+	by, err := parseArgument("group_by", in.GroupBy, dora.ParseGrouping)
+	if err != nil {
+		return nil, CompareResult{}, err
+	}
 	f, err := h.filter(ctx, Period{From: in.From, To: in.To, Team: in.Team})
 	if err != nil {
 		return nil, CompareResult{}, err
@@ -249,21 +253,21 @@ func (h handlers) compareDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest
 	if err != nil {
 		return nil, CompareResult{}, err
 	}
-	groups := dora.CalculateByGroup(f.Window, r.Services, in.GroupBy, r.Deployments, r.Changes, r.Incidents)
+	groups := dora.CalculateByGroup(f.Window, r.Services, by, r.Deployments, r.Changes, r.Incidents)
 	return nil, CompareResult{From: in.From, To: in.To, GroupBy: in.GroupBy, Groups: groups}, nil
 }
 
 // TrendInput selects the metrics get_dora_trend calculates.
 type TrendInput struct {
 	Period
-	Interval dora.Interval `json:"interval" jsonschema:"the length of each bucket"`
+	Interval string `json:"interval" jsonschema:"the length of each bucket"`
 }
 
 // TrendResult is the output of get_dora_trend.
 type TrendResult struct {
 	Period
-	Interval dora.Interval `json:"interval"`
-	Points   []TrendPoint  `json:"points" jsonschema:"one entry per bucket, oldest first"`
+	Interval string       `json:"interval"`
+	Points   []TrendPoint `json:"points" jsonschema:"one entry per bucket, oldest first"`
 }
 
 // TrendPoint is the metrics of one bucket of a trend.
@@ -275,11 +279,15 @@ type TrendPoint struct {
 }
 
 func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in TrendInput) (*mcp.CallToolResult, TrendResult, error) {
+	interval, err := parseArgument("interval", in.Interval, dora.ParseInterval)
+	if err != nil {
+		return nil, TrendResult{}, err
+	}
 	f, err := h.filter(ctx, in.Period)
 	if err != nil {
 		return nil, TrendResult{}, err
 	}
-	if n := len(dora.Buckets(f.Window, in.Interval)); n > maxBuckets {
+	if n := len(dora.Buckets(f.Window, interval)); n > maxBuckets {
 		return nil, TrendResult{}, fmt.Errorf("that is %d buckets, more than the %d allowed; use a longer interval or a shorter period",
 			n, maxBuckets)
 	}
@@ -288,7 +296,7 @@ func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in T
 		return nil, TrendResult{}, err
 	}
 	points := []TrendPoint{}
-	for _, p := range dora.CalculateTrend(f.Window, in.Interval, r.Deployments, r.Changes, r.Incidents) {
+	for _, p := range dora.CalculateTrend(f.Window, interval, r.Deployments, r.Changes, r.Incidents) {
 		points = append(points, TrendPoint{
 			From:    p.From.Format(dateLayout),
 			To:      p.To.AddDate(0, 0, -1).Format(dateLayout),
@@ -302,17 +310,21 @@ func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in T
 // SummariseInput selects the incidents summarise_incidents summarises.
 type SummariseInput struct {
 	Period
-	GroupBy dora.IncidentGrouping `json:"group_by" jsonschema:"whether to summarise by service, team or severity"`
+	GroupBy string `json:"group_by" jsonschema:"whether to summarise by service, team or severity"`
 }
 
 // SummariseResult is the output of summarise_incidents.
 type SummariseResult struct {
 	Period
-	GroupBy dora.IncidentGrouping `json:"group_by"`
-	Groups  []dora.IncidentGroup  `json:"groups" jsonschema:"one entry per service, team or severity, ordered by name"`
+	GroupBy string               `json:"group_by"`
+	Groups  []dora.IncidentGroup `json:"groups" jsonschema:"one entry per service, team or severity, ordered by name"`
 }
 
 func (h handlers) summariseIncidents(ctx context.Context, _ *mcp.CallToolRequest, in SummariseInput) (*mcp.CallToolResult, SummariseResult, error) {
+	by, err := parseArgument("group_by", in.GroupBy, dora.ParseIncidentGrouping)
+	if err != nil {
+		return nil, SummariseResult{}, err
+	}
 	f, err := h.filter(ctx, in.Period)
 	if err != nil {
 		return nil, SummariseResult{}, err
@@ -325,7 +337,7 @@ func (h handlers) summariseIncidents(ctx context.Context, _ *mcp.CallToolRequest
 	if err != nil {
 		return nil, SummariseResult{}, err
 	}
-	return nil, SummariseResult{Period: in.Period, GroupBy: in.GroupBy, Groups: dora.SummariseIncidents(services, in.GroupBy, incidents)}, nil
+	return nil, SummariseResult{Period: in.Period, GroupBy: in.GroupBy, Groups: dora.SummariseIncidents(services, by, incidents)}, nil
 }
 
 // DeploymentInput selects the deployment get_deployment shows.
@@ -470,9 +482,9 @@ type ListInput struct {
 // DeploymentsInput selects the records list_deployments returns.
 type DeploymentsInput struct {
 	ListInput
-	Failed      *bool                `json:"failed,omitempty" jsonschema:"true for only deployments that caused an incident, false for only those that caused none; omit for both"`
-	Remediation *bool                `json:"remediation,omitempty" jsonschema:"true for only remediation deployments, false for only planned ones; omit for both"`
-	Sort        dora.DeploymentOrder `json:"sort,omitempty" jsonschema:"the order to list them in; longest_lead_time lists those that shipped no commits last"`
+	Failed      *bool  `json:"failed,omitempty" jsonschema:"true for only deployments that caused an incident, false for only those that caused none; omit for both"`
+	Remediation *bool  `json:"remediation,omitempty" jsonschema:"true for only remediation deployments, false for only planned ones; omit for both"`
+	Sort        string `json:"sort,omitempty" jsonschema:"the order to list them in; longest_lead_time lists those that shipped no commits last"`
 }
 
 // DeploymentsResult is the output of list_deployments.
@@ -482,6 +494,10 @@ type DeploymentsResult struct {
 }
 
 func (h handlers) listDeployments(ctx context.Context, _ *mcp.CallToolRequest, in DeploymentsInput) (*mcp.CallToolResult, DeploymentsResult, error) {
+	order, err := parseOptionalArgument("sort", in.Sort, dora.DeploymentsOldestFirst, dora.ParseDeploymentOrder)
+	if err != nil {
+		return nil, DeploymentsResult{}, err
+	}
 	f, limit, err := h.listFilter(ctx, in.ListInput)
 	if err != nil {
 		return nil, DeploymentsResult{}, err
@@ -492,7 +508,7 @@ func (h handlers) listDeployments(ctx context.Context, _ *mcp.CallToolRequest, i
 	}
 	summaries := dora.SelectDeployments(dora.SummariseDeployments(r.Deployments, r.Changes, r.Incidents),
 		dora.DeploymentFilter{Failed: in.Failed, Remediation: in.Remediation})
-	kept, truncated := truncate(dora.SortDeployments(summaries, in.Sort), limit)
+	kept, truncated := truncate(dora.SortDeployments(summaries, order), limit)
 	return nil, DeploymentsResult{Deployments: kept, Truncated: truncated}, nil
 }
 
@@ -506,14 +522,23 @@ const (
 	ByCausingDeployment IncidentWindow = "causing_deployment"
 )
 
+func parseIncidentWindow(s string) (IncidentWindow, error) {
+	switch s {
+	case string(ByIncidentStart), string(ByCausingDeployment):
+		return IncidentWindow(s), nil
+	default:
+		return "", fmt.Errorf("must be %s or %s, got %q", ByIncidentStart, ByCausingDeployment, s)
+	}
+}
+
 // IncidentsInput selects the records list_incidents returns.
 type IncidentsInput struct {
 	ListInput
-	WindowAppliesTo IncidentWindow     `json:"window_applies_to,omitempty" jsonschema:"incident_start (the default) for incidents that started in the period, or causing_deployment for incidents caused by deployments made in it, whenever they started"`
-	Severity        dora.Severity      `json:"severity,omitempty" jsonschema:"only incidents of this severity; omit for every severity"`
-	Status          dora.Status        `json:"status,omitempty" jsonschema:"only open or only resolved incidents; omit for both"`
-	CausedBy        dora.Cause         `json:"caused_by,omitempty" jsonschema:"only incidents a deployment caused, or only those none did; omit for both"`
-	Sort            dora.IncidentOrder `json:"sort,omitempty" jsonschema:"the order to list them in; longest_recovery lists resolved incidents slowest first, then open ones"`
+	WindowAppliesTo string `json:"window_applies_to,omitempty" jsonschema:"incident_start (the default) for incidents that started in the period, or causing_deployment for incidents caused by deployments made in it, whenever they started"`
+	Severity        string `json:"severity,omitempty" jsonschema:"only incidents of this severity; omit for every severity"`
+	Status          string `json:"status,omitempty" jsonschema:"only open or only resolved incidents; omit for both"`
+	CausedBy        string `json:"caused_by,omitempty" jsonschema:"only incidents a deployment caused, or only those none did; omit for both"`
+	Sort            string `json:"sort,omitempty" jsonschema:"the order to list them in; longest_recovery lists resolved incidents slowest first, then open ones"`
 }
 
 // IncidentsResult is the output of list_incidents.
@@ -529,7 +554,15 @@ type IncidentRow struct {
 }
 
 func (h handlers) listIncidents(ctx context.Context, _ *mcp.CallToolRequest, in IncidentsInput) (*mcp.CallToolResult, IncidentsResult, error) {
-	if in.WindowAppliesTo == ByCausingDeployment && in.CausedBy == dora.CausedByNothing {
+	window, windowErr := parseOptionalArgument("window_applies_to", in.WindowAppliesTo, ByIncidentStart, parseIncidentWindow)
+	severity, severityErr := parseOptionalArgument("severity", in.Severity, dora.AnySeverity, dora.ParseSeverity)
+	status, statusErr := parseOptionalArgument("status", in.Status, dora.AnyStatus, dora.ParseStatus)
+	cause, causeErr := parseOptionalArgument("caused_by", in.CausedBy, dora.AnyCause, dora.ParseCause)
+	order, orderErr := parseOptionalArgument("sort", in.Sort, dora.IncidentsOldestFirst, dora.ParseIncidentOrder)
+	if windowErr != nil || severityErr != nil || statusErr != nil || causeErr != nil || orderErr != nil {
+		return nil, IncidentsResult{}, errors.Join(windowErr, severityErr, statusErr, causeErr, orderErr)
+	}
+	if window == ByCausingDeployment && cause == dora.CausedByNothing {
 		return nil, IncidentsResult{}, fmt.Errorf("incidents no deployment caused have no causing deployment to select by; " +
 			"use window_applies_to=incident_start")
 	}
@@ -538,15 +571,15 @@ func (h handlers) listIncidents(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, IncidentsResult{}, err
 	}
 	fetch := h.store.Incidents
-	if in.WindowAppliesTo == ByCausingDeployment {
+	if window == ByCausingDeployment {
 		fetch = h.store.IncidentsCausedByDeployments
 	}
 	incidents, err := fetch(ctx, f)
 	if err != nil {
 		return nil, IncidentsResult{}, err
 	}
-	incidents = dora.SelectIncidents(incidents, orAny(in.Severity, dora.AnySeverity), orAny(in.Status, dora.AnyStatus), orAny(in.CausedBy, dora.AnyCause))
-	kept, truncated := truncate(dora.SortIncidents(incidents, in.Sort), limit)
+	incidents = dora.SelectIncidents(incidents, severity, status, cause)
+	kept, truncated := truncate(dora.SortIncidents(incidents, order), limit)
 	rows := []IncidentRow{}
 	for _, i := range kept {
 		rows = append(rows, IncidentRow{Incident: i, RecoveryHours: i.RecoveryHours()})
@@ -568,12 +601,29 @@ func (h handlers) listFilter(ctx context.Context, in ListInput) (store.Filter, i
 	return f, limit, err
 }
 
-// orAny returns the choice made, or anyValue when none was.
-func orAny[T ~string](choice T, anyValue T) T {
-	if choice == "" {
-		return anyValue
+// parseArgument parses the value given for the argument name, with an error
+// that names the argument, for the model to correct.
+func parseArgument[T any](name string, value string, parse func(string) (T, error)) (T, error) {
+	parsed, err := parse(value)
+	if err != nil {
+		var zero T
+		return zero, fmt.Errorf("%s %w", name, err)
 	}
-	return choice
+	return parsed, nil
+}
+
+// parseOptionalArgument is parseArgument for an argument that may be left
+// out, which gives absent.
+func parseOptionalArgument[T any](name string, value string, absent T, parse func(string) (T, error)) (T, error) {
+	if value == "" {
+		return absent, nil
+	}
+	parsed, err := parseArgument(name, value, parse)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return parsed, nil
 }
 
 func truncate[T any](items []T, limit int) ([]T, bool) {

@@ -2,6 +2,7 @@ package dora
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 )
 
@@ -24,12 +25,23 @@ type DeploymentFilter struct {
 // DeploymentOrder is the order deployments are listed in.
 type DeploymentOrder string
 
-// The orders deployments can be listed in. The zero value is oldest first.
+// The orders deployments can be listed in.
 const (
 	DeploymentsOldestFirst DeploymentOrder = "oldest_first"
 	DeploymentsNewestFirst DeploymentOrder = "newest_first"
 	LongestLeadTime        DeploymentOrder = "longest_lead_time"
 )
+
+// ParseDeploymentOrder parses the name of an order deployments can be
+// listed in.
+func ParseDeploymentOrder(s string) (DeploymentOrder, error) {
+	switch s {
+	case string(DeploymentsOldestFirst), string(DeploymentsNewestFirst), string(LongestLeadTime):
+		return DeploymentOrder(s), nil
+	default:
+		return "", fmt.Errorf("must be %s, %s or %s, got %q", DeploymentsOldestFirst, DeploymentsNewestFirst, LongestLeadTime, s)
+	}
+}
 
 // SummariseDeployments returns a summary of each deployment, in the order
 // given, from the changes it shipped and the incidents it caused. Changes and

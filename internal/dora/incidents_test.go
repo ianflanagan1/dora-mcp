@@ -86,3 +86,30 @@ func TestRecoveryTimeIsHoursFromStartToResolutionAndAbsentWhileOpen(t *testing.T
 		t.Errorf("open incident recovery = %v, want nil", *got)
 	}
 }
+
+func TestIncidentChoicesAreParsedFromTheirNamesAndUnknownNamesAreRefused(t *testing.T) {
+	if got, err := dora.ParseSeverity("sev1"); err != nil || got != dora.Sev1 {
+		t.Errorf("ParseSeverity(sev1) = %q, %v, want sev1", got, err)
+	}
+	if got, err := dora.ParseStatus("open"); err != nil || got != dora.Open {
+		t.Errorf("ParseStatus(open) = %q, %v, want open", got, err)
+	}
+	if got, err := dora.ParseCause("none"); err != nil || got != dora.CausedByNothing {
+		t.Errorf("ParseCause(none) = %q, %v, want none", got, err)
+	}
+	if got, err := dora.ParseIncidentOrder("longest_recovery"); err != nil || got != dora.LongestRecovery {
+		t.Errorf("ParseIncidentOrder(longest_recovery) = %q, %v, want longest_recovery", got, err)
+	}
+	if _, err := dora.ParseSeverity("any"); err == nil {
+		t.Error("ParseSeverity(any) succeeded, want an error")
+	}
+	if _, err := dora.ParseStatus("any"); err == nil {
+		t.Error("ParseStatus(any) succeeded, want an error")
+	}
+	if _, err := dora.ParseCause("any"); err == nil {
+		t.Error("ParseCause(any) succeeded, want an error")
+	}
+	if _, err := dora.ParseIncidentOrder("random"); err == nil {
+		t.Error("ParseIncidentOrder(random) succeeded, want an error")
+	}
+}

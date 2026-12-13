@@ -78,3 +78,12 @@ func TestEachPointOfATrendCoversOnlyTheDeploymentsInItsBucket(t *testing.T) {
 	assertFloat(t, "first week change failure rate", trend[0].ChangeFailureRate, 0)
 	assertFloat(t, "second week change failure rate", trend[1].ChangeFailureRate, 1)
 }
+
+func TestAnIntervalIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
+	if got, err := dora.ParseInterval("quarter"); err != nil || got != dora.Quarterly {
+		t.Errorf("ParseInterval(quarter) = %q, %v, want quarter", got, err)
+	}
+	if _, err := dora.ParseInterval("fortnight"); err == nil {
+		t.Error("ParseInterval(fortnight) succeeded, want an error")
+	}
+}

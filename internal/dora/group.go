@@ -15,6 +15,16 @@ const (
 	GroupByTeam    Grouping = "team"
 )
 
+// ParseGrouping parses the name of a grouping.
+func ParseGrouping(s string) (Grouping, error) {
+	switch s {
+	case string(GroupByService), string(GroupByTeam):
+		return Grouping(s), nil
+	default:
+		return "", fmt.Errorf("must be %s or %s, got %q", GroupByService, GroupByTeam, s)
+	}
+}
+
 // GroupMetrics are the metrics of one group of services.
 type GroupMetrics struct {
 	Name string `json:"name" jsonschema:"the service or team"`

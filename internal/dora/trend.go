@@ -16,6 +16,16 @@ const (
 	Quarterly Interval = "quarter"
 )
 
+// ParseInterval parses the name of an interval.
+func ParseInterval(s string) (Interval, error) {
+	switch s {
+	case string(Weekly), string(Monthly), string(Quarterly):
+		return Interval(s), nil
+	default:
+		return "", fmt.Errorf("must be %s, %s or %s, got %q", Weekly, Monthly, Quarterly, s)
+	}
+}
+
 // Bucket is one interval of a trend. Partial marks a bucket that the window
 // cuts short, so it covers less than the whole calendar period.
 type Bucket struct {

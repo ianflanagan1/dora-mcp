@@ -1,6 +1,7 @@
 package dora
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 )
@@ -14,6 +15,16 @@ const (
 	IncidentsByTeam     IncidentGrouping = "team"
 	IncidentsBySeverity IncidentGrouping = "severity"
 )
+
+// ParseIncidentGrouping parses the name of a grouping of incidents.
+func ParseIncidentGrouping(s string) (IncidentGrouping, error) {
+	switch s {
+	case string(IncidentsByService), string(IncidentsByTeam), string(IncidentsBySeverity):
+		return IncidentGrouping(s), nil
+	default:
+		return "", fmt.Errorf("must be %s, %s or %s, got %q", IncidentsByService, IncidentsByTeam, IncidentsBySeverity, s)
+	}
+}
 
 // IncidentGroup summarises the incidents of one service, team or severity.
 type IncidentGroup struct {

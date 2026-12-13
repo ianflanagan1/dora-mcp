@@ -73,3 +73,12 @@ func TestAGroupWithNoDeploymentsIsListedWithItsRatesAbsent(t *testing.T) {
 			quiet.Deployments, quiet.ChangeFailureRate)
 	}
 }
+
+func TestAGroupingIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
+	if got, err := dora.ParseGrouping("team"); err != nil || got != dora.GroupByTeam {
+		t.Errorf("ParseGrouping(team) = %q, %v, want team", got, err)
+	}
+	if _, err := dora.ParseGrouping("colour"); err == nil {
+		t.Error("ParseGrouping(colour) succeeded, want an error")
+	}
+}

@@ -89,3 +89,12 @@ func TestDeploymentsCanBeSortedNewestFirstOrByLongestLeadTimeWithThoseWithoutCha
 		t.Errorf("longest lead time = %v", got)
 	}
 }
+
+func TestADeploymentOrderIsParsedFromItsNameAndAnUnknownNameIsRefused(t *testing.T) {
+	if got, err := dora.ParseDeploymentOrder("longest_lead_time"); err != nil || got != dora.LongestLeadTime {
+		t.Errorf("ParseDeploymentOrder(longest_lead_time) = %q, %v, want longest_lead_time", got, err)
+	}
+	if _, err := dora.ParseDeploymentOrder("random"); err == nil {
+		t.Error("ParseDeploymentOrder(random) succeeded, want an error")
+	}
+}
