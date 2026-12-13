@@ -27,8 +27,8 @@ func ParseGrouping(s string) (Grouping, error) {
 
 // GroupMetrics are the metrics of one group of services.
 type GroupMetrics struct {
-	Name string `json:"name" jsonschema:"the service or team"`
-	Metrics
+	Name    string `json:"name" jsonschema:"the service or team"`
+	Metrics `json:",inline"`
 }
 
 // CalculateByGroup returns the metrics of each group the services fall into,

@@ -208,8 +208,8 @@ func (h handlers) listServices(ctx context.Context, _ *mcp.CallToolRequest, _ st
 
 // MetricsResult is the output of get_dora_metrics.
 type MetricsResult struct {
-	Period
-	dora.Metrics
+	Period       `json:",inline"`
+	dora.Metrics `json:",inline"`
 }
 
 func (h handlers) getDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest, p Period) (*mcp.CallToolResult, MetricsResult, error) {
@@ -259,23 +259,23 @@ func (h handlers) compareDoraMetrics(ctx context.Context, _ *mcp.CallToolRequest
 
 // TrendInput selects the metrics get_dora_trend calculates.
 type TrendInput struct {
-	Period
+	Period   `json:",inline"`
 	Interval string `json:"interval" jsonschema:"the length of each bucket"`
 }
 
 // TrendResult is the output of get_dora_trend.
 type TrendResult struct {
-	Period
+	Period   `json:",inline"`
 	Interval string       `json:"interval"`
 	Points   []TrendPoint `json:"points" jsonschema:"one entry per bucket, oldest first"`
 }
 
 // TrendPoint is the metrics of one bucket of a trend.
 type TrendPoint struct {
-	From    string `json:"from" jsonschema:"first day of the bucket, as YYYY-MM-DD"`
-	To      string `json:"to" jsonschema:"last day of the bucket, as YYYY-MM-DD; the bucket includes this whole day"`
-	Partial bool   `json:"partial" jsonschema:"true when the period cuts the bucket short, so it covers less than a whole week, month or quarter"`
-	dora.Metrics
+	From         string `json:"from" jsonschema:"first day of the bucket, as YYYY-MM-DD"`
+	To           string `json:"to" jsonschema:"last day of the bucket, as YYYY-MM-DD; the bucket includes this whole day"`
+	Partial      bool   `json:"partial" jsonschema:"true when the period cuts the bucket short, so it covers less than a whole week, month or quarter"`
+	dora.Metrics `json:",inline"`
 }
 
 func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in TrendInput) (*mcp.CallToolResult, TrendResult, error) {
@@ -309,13 +309,13 @@ func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in T
 
 // SummariseInput selects the incidents summarise_incidents summarises.
 type SummariseInput struct {
-	Period
+	Period  `json:",inline"`
 	GroupBy string `json:"group_by" jsonschema:"whether to summarise by service, team or severity"`
 }
 
 // SummariseResult is the output of summarise_incidents.
 type SummariseResult struct {
-	Period
+	Period  `json:",inline"`
 	GroupBy string               `json:"group_by"`
 	Groups  []dora.IncidentGroup `json:"groups" jsonschema:"one entry per service, team or severity, ordered by name"`
 }
@@ -402,7 +402,7 @@ type FindCommitResult struct {
 
 // ShippedCommit is a commit and the deployment that shipped it.
 type ShippedCommit struct {
-	Commit
+	Commit       `json:",inline"`
 	DeploymentID int64     `json:"deployment_id"`
 	Service      string    `json:"service"`
 	DeployedAt   time.Time `json:"deployed_at"`
@@ -475,13 +475,13 @@ func (h handlers) servicesIn(ctx context.Context, f store.Filter) ([]dora.Servic
 
 // ListInput selects the records list_deployments and list_incidents return.
 type ListInput struct {
-	Period
-	Limit int `json:"limit,omitempty" jsonschema:"most records to return; default 100, at most 500"`
+	Period `json:",inline"`
+	Limit  int `json:"limit,omitempty" jsonschema:"most records to return; default 100, at most 500"`
 }
 
 // DeploymentsInput selects the records list_deployments returns.
 type DeploymentsInput struct {
-	ListInput
+	ListInput   `json:",inline"`
 	Failed      *bool  `json:"failed,omitempty" jsonschema:"true for only deployments that caused an incident, false for only those that caused none; omit for both"`
 	Remediation *bool  `json:"remediation,omitempty" jsonschema:"true for only remediation deployments, false for only planned ones; omit for both"`
 	Sort        string `json:"sort,omitempty" jsonschema:"the order to list them in; longest_lead_time lists those that shipped no commits last"`
@@ -533,7 +533,7 @@ func parseIncidentWindow(s string) (IncidentWindow, error) {
 
 // IncidentsInput selects the records list_incidents returns.
 type IncidentsInput struct {
-	ListInput
+	ListInput       `json:",inline"`
 	WindowAppliesTo string `json:"window_applies_to,omitempty" jsonschema:"incident_start (the default) for incidents that started in the period, or causing_deployment for incidents caused by deployments made in it, whenever they started"`
 	Severity        string `json:"severity,omitempty" jsonschema:"only incidents of this severity; omit for every severity"`
 	Status          string `json:"status,omitempty" jsonschema:"only open or only resolved incidents; omit for both"`
@@ -549,7 +549,7 @@ type IncidentsResult struct {
 
 // IncidentRow is an incident as list_incidents and get_deployment give it.
 type IncidentRow struct {
-	dora.Incident
+	dora.Incident `json:",inline"`
 	RecoveryHours *float64 `json:"recovery_hours" jsonschema:"hours from the start of the incident to its resolution; null while it is open"`
 }
 

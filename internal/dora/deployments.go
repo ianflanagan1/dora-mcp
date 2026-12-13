@@ -8,7 +8,7 @@ import (
 
 // DeploymentSummary is a deployment with what it shipped and what it broke.
 type DeploymentSummary struct {
-	Deployment
+	Deployment           `json:",inline"`
 	Changes              int      `json:"changes" jsonschema:"number of commits the deployment shipped"`
 	LongestLeadTimeHours *float64 `json:"longest_lead_time_hours" jsonschema:"hours from the oldest commit it shipped to the deployment; null when it shipped none"`
 	Failed               bool     `json:"failed" jsonschema:"true when the deployment caused at least one incident"`
