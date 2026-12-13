@@ -76,7 +76,9 @@ func connect(t *testing.T) *mcp.ClientSession {
 	if _, err := server.NewServer(st, "test").Connect(t.Context(), serverTransport, nil); err != nil {
 		t.Fatal(err)
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{
+		Name: "test-client", Title: "", Description: "", Version: "test", WebsiteURL: "", Icons: nil,
+	}, nil)
 	session, err := client.Connect(t.Context(), clientTransport, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +91,7 @@ func connect(t *testing.T) *mcp.ClientSession {
 // output into out.
 func call(t *testing.T, s *mcp.ClientSession, tool string, args map[string]any, out any) {
 	t.Helper()
-	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Meta: nil, Name: tool, Arguments: args, InputResponses: nil, RequestState: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +111,7 @@ func call(t *testing.T, s *mcp.ClientSession, tool string, args map[string]any, 
 // model would see.
 func callError(t *testing.T, s *mcp.ClientSession, tool string, args map[string]any) string {
 	t.Helper()
-	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Meta: nil, Name: tool, Arguments: args, InputResponses: nil, RequestState: ""})
 	if err != nil {
 		t.Fatal(err)
 	}

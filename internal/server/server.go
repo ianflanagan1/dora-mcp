@@ -37,78 +37,82 @@ Use summarise_incidents for incident counts by service, team or severity, includ
 // NewServer returns an MCP server whose tools read from st.
 func NewServer(st *store.Store, version string) *mcp.Server {
 	s := mcp.NewServer(
-		&mcp.Implementation{Name: "dora-mcp", Version: version},
+		&mcp.Implementation{Name: "dora-mcp", Title: "", Description: "", Version: version, WebsiteURL: "", Icons: nil},
 		&mcp.ServerOptions{Instructions: instructions},
 	)
 	h := handlers{store: st}
 
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name:        "list_services",
-		Description: "List every service with its owning team, and the first and last dates there is data for.",
-	}), h.listServices)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "get_dora_metrics",
-		Description: "Calculate the DORA metrics for deployments made between two dates, for one service, one team or all of them: " +
+	mcp.AddTool(s, readOnlyTool(
+		"list_services",
+		"List every service with its owning team, and the first and last dates there is data for.",
+		nil,
+	), h.listServices)
+	mcp.AddTool(s, readOnlyTool(
+		"get_dora_metrics",
+		"Calculate the DORA metrics for deployments made between two dates, for one service, one team or all of them: "+
 			"deployment frequency, lead time for changes, change failure rate, failed deployment recovery time and rework rate.",
-	}), h.getDoraMetrics)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "compare_dora_metrics",
-		Description: "Calculate the DORA metrics for deployments made between two dates side by side, for each service or each team, " +
-			"to rank them or find the best and worst. A team's metrics pool the deployments of all its services. " +
+		nil,
+	), h.getDoraMetrics)
+	mcp.AddTool(s, readOnlyTool(
+		"compare_dora_metrics",
+		"Calculate the DORA metrics for deployments made between two dates side by side, for each service or each team, "+
+			"to rank them or find the best and worst. A team's metrics pool the deployments of all its services. "+
 			"Give team to compare only that team's services.",
-		InputSchema: inputSchema[CompareInput](map[string][]any{
+		inputSchema[CompareInput](map[string][]any{
 			"group_by": {string(dora.GroupByService), string(dora.GroupByTeam)},
 		}),
-	}), h.compareDoraMetrics)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "get_dora_trend",
-		Description: "Calculate the DORA metrics for each week, month or quarter between two dates, to see whether they are improving. " +
-			"Buckets are calendar periods in UTC, and weeks start on Monday. A bucket the dates cut short is marked partial. " +
+	), h.compareDoraMetrics)
+	mcp.AddTool(s, readOnlyTool(
+		"get_dora_trend",
+		"Calculate the DORA metrics for each week, month or quarter between two dates, to see whether they are improving. "+
+			"Buckets are calendar periods in UTC, and weeks start on Monday. A bucket the dates cut short is marked partial. "+
 			fmt.Sprintf("At most %d buckets.", maxBuckets),
-		InputSchema: inputSchema[TrendInput](map[string][]any{
+		inputSchema[TrendInput](map[string][]any{
 			"interval": {string(dora.Weekly), string(dora.Monthly), string(dora.Quarterly)},
 		}),
-	}), h.getDoraTrend)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "list_deployments",
-		Description: "List production deployments made between two dates, oldest first unless sorted otherwise, " +
-			"each with the number of commits it shipped, its longest lead time and the incidents it caused. " +
+	), h.getDoraTrend)
+	mcp.AddTool(s, readOnlyTool(
+		"list_deployments",
+		"List production deployments made between two dates, oldest first unless sorted otherwise, "+
+			"each with the number of commits it shipped, its longest lead time and the incidents it caused. "+
 			"Filter by failed to see the deployments behind a change failure rate, or by remediation for those behind a rework rate.",
-		InputSchema: inputSchema[DeploymentsInput](map[string][]any{
+		inputSchema[DeploymentsInput](map[string][]any{
 			"sort": {string(dora.DeploymentsOldestFirst), string(dora.DeploymentsNewestFirst), string(dora.LongestLeadTime)},
 		}),
-	}), h.listDeployments)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "list_incidents",
-		Description: "List production incidents, oldest first unless sorted otherwise. By default it lists those that started between two dates; " +
-			"with window_applies_to=causing_deployment it lists those caused by deployments made between them, " +
-			"which are the incidents behind that period's change failure rate and recovery time. " +
+	), h.listDeployments)
+	mcp.AddTool(s, readOnlyTool(
+		"list_incidents",
+		"List production incidents, oldest first unless sorted otherwise. By default it lists those that started between two dates; "+
+			"with window_applies_to=causing_deployment it lists those caused by deployments made between them, "+
+			"which are the incidents behind that period's change failure rate and recovery time. "+
 			"caused_by_deployment_id is null for incidents no deployment caused, and resolved_at and recovery_hours are null for open incidents.",
-		InputSchema: inputSchema[IncidentsInput](map[string][]any{
+		inputSchema[IncidentsInput](map[string][]any{
 			"window_applies_to": {string(ByIncidentStart), string(ByCausingDeployment)},
 			"severity":          {string(dora.Sev1), string(dora.Sev2), string(dora.Sev3)},
 			"status":            {string(dora.Open), string(dora.Resolved)},
 			"caused_by":         {string(dora.CausedByDeployment), string(dora.CausedByNothing)},
 			"sort":              {string(dora.IncidentsOldestFirst), string(dora.IncidentsNewestFirst), string(dora.LongestRecovery)},
 		}),
-	}), h.listIncidents)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "summarise_incidents",
-		Description: "Count the incidents that started between two dates for each service, team or severity: how many, how many are open, " +
+	), h.listIncidents)
+	mcp.AddTool(s, readOnlyTool(
+		"summarise_incidents",
+		"Count the incidents that started between two dates for each service, team or severity: how many, how many are open, "+
 			"how many a deployment caused, and the median recovery time. Unlike the DORA metrics, it includes incidents no deployment caused.",
-		InputSchema: inputSchema[SummariseInput](map[string][]any{
+		inputSchema[SummariseInput](map[string][]any{
 			"group_by": {string(dora.IncidentsByService), string(dora.IncidentsByTeam), string(dora.IncidentsBySeverity)},
 		}),
-	}), h.summariseIncidents)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name:        "get_deployment",
-		Description: "Show one deployment: the commits it shipped with their lead times, and the incidents it caused.",
-	}), h.getDeployment)
-	mcp.AddTool(s, readOnly(&mcp.Tool{
-		Name: "find_commit",
-		Description: "Find when a commit reached production, and in which deployment, from its SHA or the first 7 or more characters of it. " +
+	), h.summariseIncidents)
+	mcp.AddTool(s, readOnlyTool(
+		"get_deployment",
+		"Show one deployment: the commits it shipped with their lead times, and the incidents it caused.",
+		nil,
+	), h.getDeployment)
+	mcp.AddTool(s, readOnlyTool(
+		"find_commit",
+		"Find when a commit reached production, and in which deployment, from its SHA or the first 7 or more characters of it. "+
 			"An empty list means no deployment has shipped it.",
-	}), h.findCommit)
+		nil,
+	), h.findCommit)
 	return s
 }
 
@@ -129,10 +133,27 @@ func inputSchema[In any](choices map[string][]any) *jsonschema.Schema {
 	return s
 }
 
-func readOnly(t *mcp.Tool) *mcp.Tool {
+// readOnlyTool describes a tool that only reads, and reaches nothing outside
+// the database. An inputSchema of nil has the SDK infer the schema from the
+// handler's input type.
+func readOnlyTool(name string, description string, inputSchema any) *mcp.Tool {
 	closed := false
-	t.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
-	return t
+	return &mcp.Tool{
+		Meta: nil,
+		Annotations: &mcp.ToolAnnotations{
+			DestructiveHint: nil,
+			IdempotentHint:  false,
+			OpenWorldHint:   &closed,
+			ReadOnlyHint:    true,
+			Title:           "",
+		},
+		Description:  description,
+		InputSchema:  inputSchema,
+		Name:         name,
+		OutputSchema: nil,
+		Title:        "",
+		Icons:        nil,
+	}
 }
 
 type handlers struct {

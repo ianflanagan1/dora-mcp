@@ -68,7 +68,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 
 	switch *transport {
 	case "stdio":
-		return mcpServer.Run(ctx, &mcp.StdioTransport{})
+		return mcpServer.Run(ctx, &mcp.StdioTransport{MaxLineLength: 0})
 	case "http":
 		return serveHTTP(ctx, mcpServer, *addr, logger)
 	default:
@@ -80,7 +80,24 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 // authentication, so it must only listen where every caller is trusted.
 func serveHTTP(ctx context.Context, mcpServer *mcp.Server, addr string, logger *slog.Logger) error {
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpServer }, nil)
-	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	httpServer := &http.Server{
+		Addr:                         addr,
+		Handler:                      handler,
+		DisableGeneralOptionsHandler: false,
+		TLSConfig:                    nil,
+		ReadTimeout:                  0,
+		ReadHeaderTimeout:            10 * time.Second,
+		WriteTimeout:                 0,
+		IdleTimeout:                  0,
+		MaxHeaderBytes:               0,
+		TLSNextProto:                 nil,
+		ConnState:                    nil,
+		ErrorLog:                     nil,
+		BaseContext:                  nil,
+		ConnContext:                  nil,
+		HTTP2:                        nil,
+		Protocols:                    nil,
+	}
 
 	errs := make(chan error, 1)
 	go func() { errs <- httpServer.ListenAndServe() }()

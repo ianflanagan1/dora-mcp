@@ -167,7 +167,19 @@ func dsn(path string, query string) string {
 	if err != nil {
 		abs = path
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: query}).String()
+	return (&url.URL{
+		Scheme:      "file",
+		Opaque:      "",
+		User:        nil,
+		Host:        "",
+		Path:        filepath.ToSlash(abs),
+		RawPath:     "",
+		OmitHost:    false,
+		ForceQuery:  false,
+		RawQuery:    query,
+		Fragment:    "",
+		RawFragment: "",
+	}).String()
 }
 
 // Close closes the database.
