@@ -157,26 +157,41 @@ func (s *Store) Services(ctx context.Context) ([]dora.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, func(r *sql.Rows) (dora.Service, error) {
-		var svc dora.Service
-		err := r.Scan(&svc.Name, &svc.Team)
-		return svc, err
-	})
+	services, err := collect(rows, scanService)
+	if err != nil {
+		return nil, err
+	}
+	return services, nil
+}
+
+func scanService(r *sql.Rows) (dora.Service, error) {
+	var name, team string
+	if err := r.Scan(&name, &team); err != nil {
+		return dora.Service{}, err
+	}
+	return dora.Service{Name: name, Team: team}, nil
 }
 
 // DataRange returns the times of the first and last deployments, or two zero
 // times when there are none.
-func (s *Store) DataRange(ctx context.Context) (first time.Time, last time.Time, err error) {
+func (s *Store) DataRange(ctx context.Context) (time.Time, time.Time, error) {
 	var firstAt, lastAt sql.NullString
-	err = s.db.QueryRowContext(ctx, `SELECT MIN(deployed_at), MAX(deployed_at) FROM deployments`).Scan(&firstAt, &lastAt)
-	if err != nil || !firstAt.Valid {
+	err := s.db.QueryRowContext(ctx, `SELECT MIN(deployed_at), MAX(deployed_at) FROM deployments`).Scan(&firstAt, &lastAt)
+	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	if first, err = parseTime(firstAt.String); err != nil {
+	if !firstAt.Valid {
+		return time.Time{}, time.Time{}, nil
+	}
+	first, err := parseTime(firstAt.String)
+	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	last, err = parseTime(lastAt.String)
-	return first, last, err
+	last, err := parseTime(lastAt.String)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	return first, last, nil
 }
 
 // Filter selects records for a window, optionally for one service or one
@@ -201,7 +216,11 @@ func (s *Store) Deployments(ctx context.Context, f Filter) ([]dora.Deployment, e
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, scanDeployment)
+	deployments, err := collect(rows, scanDeployment)
+	if err != nil {
+		return nil, err
+	}
+	return deployments, nil
 }
 
 // Deployment returns the deployment with the id, and whether there is one.
@@ -214,21 +233,27 @@ func (s *Store) Deployment(ctx context.Context, id int64) (dora.Deployment, bool
 		return dora.Deployment{}, false, err
 	}
 	found, err := collect(rows, scanDeployment)
-	if err != nil || len(found) == 0 {
+	if err != nil {
 		return dora.Deployment{}, false, err
+	}
+	if len(found) == 0 {
+		return dora.Deployment{}, false, nil
 	}
 	return found[0], true, nil
 }
 
 func scanDeployment(r *sql.Rows) (dora.Deployment, error) {
-	var d dora.Deployment
-	var deployedAt string
-	if err := r.Scan(&d.ID, &d.Service, &deployedAt, &d.Remediation); err != nil {
-		return d, err
+	var id int64
+	var service, deployedAt string
+	var remediation bool
+	if err := r.Scan(&id, &service, &deployedAt, &remediation); err != nil {
+		return dora.Deployment{}, err
 	}
-	var err error
-	d.DeployedAt, err = parseTime(deployedAt)
-	return d, err
+	at, err := parseTime(deployedAt)
+	if err != nil {
+		return dora.Deployment{}, err
+	}
+	return dora.Deployment{ID: id, Service: service, DeployedAt: at, Remediation: remediation}, nil
 }
 
 // Changes returns the changes shipped by deployments made in the window.
@@ -243,7 +268,11 @@ func (s *Store) Changes(ctx context.Context, f Filter) ([]dora.Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, scanChange)
+	changes, err := collect(rows, scanChange)
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
 }
 
 // ChangesShippedBy returns the changes the deployment shipped, oldest first.
@@ -255,7 +284,11 @@ func (s *Store) ChangesShippedBy(ctx context.Context, deploymentID int64) ([]dor
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, scanChange)
+	changes, err := collect(rows, scanChange)
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
 }
 
 // FindChanges returns at most limit changes whose SHA starts with prefix,
@@ -269,37 +302,55 @@ func (s *Store) FindChanges(ctx context.Context, prefix string, limit int) ([]do
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, scanChange)
+	changes, err := collect(rows, scanChange)
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
 }
 
 func scanChange(r *sql.Rows) (dora.Change, error) {
-	var c dora.Change
-	var committedAt string
-	if err := r.Scan(&c.ID, &c.DeploymentID, &c.SHA, &committedAt); err != nil {
-		return c, err
+	var id, deploymentID int64
+	var sha, committedAt string
+	if err := r.Scan(&id, &deploymentID, &sha, &committedAt); err != nil {
+		return dora.Change{}, err
 	}
-	var err error
-	c.CommittedAt, err = parseTime(committedAt)
-	return c, err
+	at, err := parseTime(committedAt)
+	if err != nil {
+		return dora.Change{}, err
+	}
+	return dora.Change{ID: id, DeploymentID: deploymentID, SHA: sha, CommittedAt: at}, nil
 }
 
 // Incidents returns the incidents that started in the window, oldest first.
 func (s *Store) Incidents(ctx context.Context, f Filter) ([]dora.Incident, error) {
-	return s.incidents(ctx, `i.started_at >= ? AND i.started_at < ?
+	incidents, err := s.incidents(ctx, `i.started_at >= ? AND i.started_at < ?
 		AND (? = '' OR s.name = ?) AND (? = '' OR s.team = ?)`, f.args()...)
+	if err != nil {
+		return nil, err
+	}
+	return incidents, nil
 }
 
 // IncidentsCausedByDeployments returns the incidents caused by deployments
 // made in the window, whenever the incidents started.
 func (s *Store) IncidentsCausedByDeployments(ctx context.Context, f Filter) ([]dora.Incident, error) {
-	return s.incidents(ctx, `i.caused_by_deployment_id IN (
+	incidents, err := s.incidents(ctx, `i.caused_by_deployment_id IN (
 			SELECT id FROM deployments WHERE deployed_at >= ? AND deployed_at < ?)
 		AND (? = '' OR s.name = ?) AND (? = '' OR s.team = ?)`, f.args()...)
+	if err != nil {
+		return nil, err
+	}
+	return incidents, nil
 }
 
 // IncidentsCausedBy returns the incidents the deployment caused, oldest first.
 func (s *Store) IncidentsCausedBy(ctx context.Context, deploymentID int64) ([]dora.Incident, error) {
-	return s.incidents(ctx, `i.caused_by_deployment_id = ?`, deploymentID)
+	incidents, err := s.incidents(ctx, `i.caused_by_deployment_id = ?`, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	return incidents, nil
 }
 
 // incidents selects the incidents that meet condition, which takes args as
@@ -314,29 +365,58 @@ func (s *Store) incidents(ctx context.Context, condition string, args ...any) ([
 	if err != nil {
 		return nil, err
 	}
-	return collect(rows, func(r *sql.Rows) (dora.Incident, error) {
-		var i dora.Incident
-		var causedBy sql.NullInt64
-		var startedAt string
-		var resolvedAt sql.NullString
-		if err := r.Scan(&i.ID, &i.Service, &causedBy, &i.Severity, &i.Title, &startedAt, &resolvedAt); err != nil {
-			return i, err
-		}
-		if causedBy.Valid {
-			i.CausedByDeploymentID = &causedBy.Int64
-		}
-		if i.StartedAt, err = parseTime(startedAt); err != nil {
-			return i, err
-		}
-		if resolvedAt.Valid {
-			t, err := parseTime(resolvedAt.String)
-			if err != nil {
-				return i, err
-			}
-			i.ResolvedAt = &t
-		}
-		return i, nil
-	})
+	incidents, err := collect(rows, scanIncident)
+	if err != nil {
+		return nil, err
+	}
+	return incidents, nil
+}
+
+func scanIncident(r *sql.Rows) (dora.Incident, error) {
+	var id int64
+	var service, severity, title, startedAt string
+	var causedBy sql.NullInt64
+	var resolvedAt sql.NullString
+	if err := r.Scan(&id, &service, &causedBy, &severity, &title, &startedAt, &resolvedAt); err != nil {
+		return dora.Incident{}, err
+	}
+	started, err := parseTime(startedAt)
+	if err != nil {
+		return dora.Incident{}, err
+	}
+	resolved, err := parseNullTime(resolvedAt)
+	if err != nil {
+		return dora.Incident{}, err
+	}
+	return dora.Incident{
+		ID:                   id,
+		Service:              service,
+		CausedByDeploymentID: nullInt64(causedBy),
+		Severity:             severity,
+		Title:                title,
+		StartedAt:            started,
+		ResolvedAt:           resolved,
+	}, nil
+}
+
+// nullInt64 returns a pointer to the value, or nil when it is NULL.
+func nullInt64(n sql.NullInt64) *int64 {
+	if !n.Valid {
+		return nil
+	}
+	return &n.Int64
+}
+
+// parseNullTime parses the time, or returns nil when it is NULL.
+func parseNullTime(s sql.NullString) (*time.Time, error) {
+	if !s.Valid {
+		return nil, nil
+	}
+	t, err := parseTime(s.String)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
 }
 
 func collect[T any](rows *sql.Rows, scan func(*sql.Rows) (T, error)) ([]T, error) {
@@ -357,5 +437,9 @@ func formatTime(t time.Time) string {
 }
 
 func parseTime(s string) (time.Time, error) {
-	return time.Parse(time.RFC3339, s)
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t, nil
 }
