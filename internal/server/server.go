@@ -161,26 +161,36 @@ func (h handlers) filter(ctx context.Context, p Period) (store.Filter, error) {
 	if to.Before(from) {
 		return store.Filter{}, fmt.Errorf("to (%s) is before from (%s)", p.To, p.From)
 	}
-	if p.Service != "" && p.Team != "" {
-		return store.Filter{}, fmt.Errorf("give service or team, not both")
-	}
-	if p.Service != "" || p.Team != "" {
-		services, err := h.store.Services(ctx)
-		if err != nil {
-			return store.Filter{}, err
-		}
-		if p.Service != "" && !slices.ContainsFunc(services, func(s dora.Service) bool { return s.Name == p.Service }) {
-			return store.Filter{}, fmt.Errorf("there is no service %q; call list_services for the names", p.Service)
-		}
-		if p.Team != "" && !slices.ContainsFunc(services, func(s dora.Service) bool { return s.Team == p.Team }) {
-			return store.Filter{}, fmt.Errorf("there is no team %q; call list_services for the names", p.Team)
-		}
+	if err := h.checkScope(ctx, p); err != nil {
+		return store.Filter{}, err
 	}
 	return store.Filter{
 		Service: p.Service,
 		Team:    p.Team,
 		Window:  dora.Window{From: from, To: to.AddDate(0, 0, 1)},
 	}, nil
+}
+
+// checkScope checks that the period names a service or a team, or neither,
+// that exists.
+func (h handlers) checkScope(ctx context.Context, p Period) error {
+	if p.Service != "" && p.Team != "" {
+		return fmt.Errorf("give service or team, not both")
+	}
+	if p.Service == "" && p.Team == "" {
+		return nil
+	}
+	services, err := h.store.Services(ctx)
+	if err != nil {
+		return err
+	}
+	if p.Service != "" && !slices.ContainsFunc(services, func(s dora.Service) bool { return s.Name == p.Service }) {
+		return fmt.Errorf("there is no service %q; call list_services for the names", p.Service)
+	}
+	if p.Team != "" && !slices.ContainsFunc(services, func(s dora.Service) bool { return s.Team == p.Team }) {
+		return fmt.Errorf("there is no team %q; call list_services for the names", p.Team)
+	}
+	return nil
 }
 
 // ServicesResult is the output of list_services.
