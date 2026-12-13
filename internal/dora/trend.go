@@ -79,9 +79,8 @@ func (iv Interval) start(t time.Time) time.Time {
 		return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
 	case Quarterly:
 		return time.Date(y, (m-1)/3*3+1, 1, 0, 0, 0, 0, time.UTC)
-	default:
-		panic(fmt.Sprintf("unknown interval %q", iv))
 	}
+	panic(fmt.Sprintf("unknown interval %q", iv))
 }
 
 // next returns the start of the interval after the one starting at start.
@@ -93,7 +92,6 @@ func (iv Interval) next(start time.Time) time.Time {
 		return start.AddDate(0, 1, 0)
 	case Quarterly:
 		return start.AddDate(0, 3, 0)
-	default:
-		panic(fmt.Sprintf("unknown interval %q", iv))
 	}
+	panic(fmt.Sprintf("unknown interval %q", iv))
 }

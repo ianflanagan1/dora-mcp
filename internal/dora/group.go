@@ -60,7 +60,6 @@ func (s Service) groupName(by Grouping) string {
 		return s.Name
 	case GroupByTeam:
 		return s.Team
-	default:
-		panic(fmt.Sprintf("unknown grouping %q", by))
 	}
+	panic(fmt.Sprintf("unknown grouping %q", by))
 }

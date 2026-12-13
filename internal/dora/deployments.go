@@ -94,12 +94,12 @@ func SortDeployments(summaries []DeploymentSummary, o DeploymentOrder) []Deploym
 		return cmp.Or(a.DeployedAt.Compare(b.DeployedAt), cmp.Compare(a.ID, b.ID))
 	}
 	switch o {
+	case DeploymentsOldestFirst:
+		slices.SortStableFunc(sorted, oldestFirst)
 	case DeploymentsNewestFirst:
 		slices.SortStableFunc(sorted, func(a DeploymentSummary, b DeploymentSummary) int { return oldestFirst(b, a) })
 	case LongestLeadTime:
 		slices.SortStableFunc(sorted, largestFirst(func(s DeploymentSummary) *float64 { return s.LongestLeadTimeHours }, oldestFirst))
-	default:
-		slices.SortStableFunc(sorted, oldestFirst)
 	}
 	return sorted
 }

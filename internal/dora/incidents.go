@@ -150,12 +150,12 @@ func SortIncidents(incidents []Incident, o IncidentOrder) []Incident {
 		return cmp.Or(a.StartedAt.Compare(b.StartedAt), cmp.Compare(a.ID, b.ID))
 	}
 	switch o {
+	case IncidentsOldestFirst:
+		slices.SortStableFunc(sorted, oldestFirst)
 	case IncidentsNewestFirst:
 		slices.SortStableFunc(sorted, func(a Incident, b Incident) int { return oldestFirst(b, a) })
 	case LongestRecovery:
 		slices.SortStableFunc(sorted, largestFirst(Incident.RecoveryHours, oldestFirst))
-	default:
-		slices.SortStableFunc(sorted, oldestFirst)
 	}
 	return sorted
 }

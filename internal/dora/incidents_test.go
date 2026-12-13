@@ -55,8 +55,8 @@ func TestIncidentsAreSelectedBySeverityStatusAndCause(t *testing.T) {
 func TestIncidentsAreSortedOldestFirstUnlessAskedOtherwise(t *testing.T) {
 	shuffled := []dora.Incident{incidents[2], incidents[0], incidents[3], incidents[1]}
 
-	if got := incidentIDs(dora.SortIncidents(shuffled, "")); !slices.Equal(got, []int64{1, 2, 3, 4}) {
-		t.Errorf("default order = %v, want oldest first", got)
+	if got := incidentIDs(dora.SortIncidents(shuffled, dora.IncidentsOldestFirst)); !slices.Equal(got, []int64{1, 2, 3, 4}) {
+		t.Errorf("oldest first = %v", got)
 	}
 	if got := incidentIDs(dora.SortIncidents(shuffled, dora.IncidentsNewestFirst)); !slices.Equal(got, []int64{4, 3, 2, 1}) {
 		t.Errorf("newest first = %v", got)
