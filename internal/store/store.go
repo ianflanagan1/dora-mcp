@@ -80,62 +80,86 @@ func write(ctx context.Context, db *sql.DB, r dora.Records) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	exec := func(query string, args ...any) error {
-		_, err := tx.ExecContext(ctx, query, args...)
-		return err
-	}
 
-	if err := exec(schema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("creating schema: %w", err)
 	}
-	serviceIDs := map[string]int64{}
-	for i, s := range r.Services {
-		serviceIDs[s.Name] = int64(i + 1)
-		if err := exec(`INSERT INTO services (id, name, team) VALUES (?, ?, ?)`, i+1, s.Name, s.Team); err != nil {
-			return fmt.Errorf("service %q: %w", s.Name, err)
-		}
+	serviceIDs, err := writeServices(ctx, tx, r.Services)
+	if err != nil {
+		return err
 	}
-	serviceID := func(name string) (int64, error) {
-		id, ok := serviceIDs[name]
-		if !ok {
-			return 0, fmt.Errorf("unknown service %q", name)
-		}
-		return id, nil
+	if err := writeDeployments(ctx, tx, serviceIDs, r.Deployments); err != nil {
+		return err
 	}
+	if err := writeChanges(ctx, tx, r.Changes); err != nil {
+		return err
+	}
+	if err := writeIncidents(ctx, tx, serviceIDs, r.Incidents); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-	for _, d := range r.Deployments {
-		sid, err := serviceID(d.Service)
-		if err == nil {
-			err = exec(`INSERT INTO deployments (id, service_id, deployed_at, remediation) VALUES (?, ?, ?, ?)`,
-				d.ID, sid, formatTime(d.DeployedAt), d.Remediation)
+// writeServices writes the services and returns the id of each, by name.
+func writeServices(ctx context.Context, tx *sql.Tx, services []dora.Service) (map[string]int64, error) {
+	ids := map[string]int64{}
+	for i, s := range services {
+		id := int64(i + 1)
+		ids[s.Name] = id
+		if _, err := tx.ExecContext(ctx, `INSERT INTO services (id, name, team) VALUES (?, ?, ?)`, id, s.Name, s.Team); err != nil {
+			return nil, fmt.Errorf("service %q: %w", s.Name, err)
 		}
-		if err != nil {
+	}
+	return ids, nil
+}
+
+func writeDeployments(ctx context.Context, tx *sql.Tx, serviceIDs map[string]int64, deployments []dora.Deployment) error {
+	for _, d := range deployments {
+		sid, ok := serviceIDs[d.Service]
+		if !ok {
+			return fmt.Errorf("deployment %d: unknown service %q", d.ID, d.Service)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO deployments (id, service_id, deployed_at, remediation) VALUES (?, ?, ?, ?)`,
+			d.ID, sid, formatTime(d.DeployedAt), d.Remediation); err != nil {
 			return fmt.Errorf("deployment %d: %w", d.ID, err)
 		}
 	}
-	for _, c := range r.Changes {
-		if err := exec(`INSERT INTO changes (id, deployment_id, sha, committed_at) VALUES (?, ?, ?, ?)`,
+	return nil
+}
+
+func writeChanges(ctx context.Context, tx *sql.Tx, changes []dora.Change) error {
+	for _, c := range changes {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO changes (id, deployment_id, sha, committed_at) VALUES (?, ?, ?, ?)`,
 			c.ID, c.DeploymentID, c.SHA, formatTime(c.CommittedAt)); err != nil {
 			return fmt.Errorf("change %d: %w", c.ID, err)
 		}
 	}
-	for _, i := range r.Incidents {
-		var resolvedAt *string
-		if i.ResolvedAt != nil {
-			s := formatTime(*i.ResolvedAt)
-			resolvedAt = &s
+	return nil
+}
+
+func writeIncidents(ctx context.Context, tx *sql.Tx, serviceIDs map[string]int64, incidents []dora.Incident) error {
+	for _, i := range incidents {
+		sid, ok := serviceIDs[i.Service]
+		if !ok {
+			return fmt.Errorf("incident %d: unknown service %q", i.ID, i.Service)
 		}
-		sid, err := serviceID(i.Service)
-		if err == nil {
-			err = exec(`INSERT INTO incidents (id, service_id, caused_by_deployment_id, severity, title, started_at, resolved_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				i.ID, sid, i.CausedByDeploymentID, i.Severity, i.Title, formatTime(i.StartedAt), resolvedAt)
-		}
-		if err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO incidents (id, service_id, caused_by_deployment_id, severity, title, started_at, resolved_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			i.ID, sid, i.CausedByDeploymentID, i.Severity, i.Title, formatTime(i.StartedAt), formatNullTime(i.ResolvedAt)); err != nil {
 			return fmt.Errorf("incident %d: %w", i.ID, err)
 		}
 	}
-	return tx.Commit()
+	return nil
+}
+
+// formatNullTime formats the time, or returns nil, for NULL, when there is
+// none.
+func formatNullTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := formatTime(*t)
+	return &s
 }
 
 func dsn(path string, query string) string {
