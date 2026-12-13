@@ -2,44 +2,41 @@ package dora
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 )
 
-// Severity is how serious an incident is, sev1 being the most serious.
+// Severity is how serious an incident is, sev1 being the most serious, or
+// AnySeverity to select incidents whatever their severity.
 type Severity string
 
-// The severities an incident can have.
+// The severities an incident can have, and AnySeverity.
 const (
-	Sev1 Severity = "sev1"
-	Sev2 Severity = "sev2"
-	Sev3 Severity = "sev3"
+	AnySeverity Severity = "any"
+	Sev1        Severity = "sev1"
+	Sev2        Severity = "sev2"
+	Sev3        Severity = "sev3"
 )
 
 // Status is whether an incident has been resolved.
 type Status string
 
-// The statuses incidents can be selected by.
+// The statuses incidents can be selected by. AnyStatus selects both.
 const (
-	Open     Status = "open"
-	Resolved Status = "resolved"
+	AnyStatus Status = "any"
+	Open      Status = "open"
+	Resolved  Status = "resolved"
 )
 
 // Cause is whether a deployment caused an incident.
 type Cause string
 
-// The causes incidents can be selected by.
+// The causes incidents can be selected by. AnyCause selects both.
 const (
+	AnyCause           Cause = "any"
 	CausedByDeployment Cause = "deployment"
 	CausedByNothing    Cause = "none"
 )
-
-// IncidentFilter selects incidents. A zero field does not narrow the
-// selection.
-type IncidentFilter struct {
-	Severity Severity
-	Status   Status
-	CausedBy Cause
-}
 
 // IncidentOrder is the order incidents are listed in.
 type IncidentOrder string
@@ -61,16 +58,46 @@ func (i Incident) RecoveryHours() *float64 {
 	return &h
 }
 
-// SelectIncidents returns the incidents that match the filter, in the order
-// given.
-func SelectIncidents(incidents []Incident, f IncidentFilter) []Incident {
+// SelectIncidents returns the incidents of the severity, status and cause
+// given, in the order given.
+func SelectIncidents(incidents []Incident, severity Severity, status Status, cause Cause) []Incident {
 	return slices.DeleteFunc(slices.Clone(incidents), func(i Incident) bool {
-		return (f.Severity != "" && Severity(i.Severity) != f.Severity) ||
-			(f.Status == Open && i.ResolvedAt != nil) ||
-			(f.Status == Resolved && i.ResolvedAt == nil) ||
-			(f.CausedBy == CausedByDeployment && i.CausedByDeploymentID == nil) ||
-			(f.CausedBy == CausedByNothing && i.CausedByDeploymentID != nil)
+		return !i.hasSeverity(severity) || !i.hasStatus(status) || !i.hasCause(cause)
 	})
+}
+
+func (i Incident) hasSeverity(severity Severity) bool {
+	switch severity {
+	case AnySeverity:
+		return true
+	case Sev1, Sev2, Sev3:
+		return i.Severity == string(severity)
+	}
+	panic(fmt.Sprintf("unknown severity %q", severity))
+}
+
+func (i Incident) hasStatus(status Status) bool {
+	switch status {
+	case AnyStatus:
+		return true
+	case Open:
+		return i.ResolvedAt == nil
+	case Resolved:
+		return i.ResolvedAt != nil
+	}
+	panic(fmt.Sprintf("unknown status %q", status))
+}
+
+func (i Incident) hasCause(cause Cause) bool {
+	switch cause {
+	case AnyCause:
+		return true
+	case CausedByDeployment:
+		return i.CausedByDeploymentID != nil
+	case CausedByNothing:
+		return i.CausedByDeploymentID == nil
+	}
+	panic(fmt.Sprintf("unknown cause %q", cause))
 }
 
 // SortIncidents returns the incidents in the order asked for, leaving the

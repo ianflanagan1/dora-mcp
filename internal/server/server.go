@@ -545,7 +545,7 @@ func (h handlers) listIncidents(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if err != nil {
 		return nil, IncidentsResult{}, err
 	}
-	incidents = dora.SelectIncidents(incidents, dora.IncidentFilter{Severity: in.Severity, Status: in.Status, CausedBy: in.CausedBy})
+	incidents = dora.SelectIncidents(incidents, orAny(in.Severity, dora.AnySeverity), orAny(in.Status, dora.AnyStatus), orAny(in.CausedBy, dora.AnyCause))
 	kept, truncated := truncate(dora.SortIncidents(incidents, in.Sort), limit)
 	rows := []IncidentRow{}
 	for _, i := range kept {
@@ -566,6 +566,14 @@ func (h handlers) listFilter(ctx context.Context, in ListInput) (store.Filter, i
 	}
 	f, err := h.filter(ctx, in.Period)
 	return f, limit, err
+}
+
+// orAny returns the choice made, or anyValue when none was.
+func orAny[T ~string](choice T, anyValue T) T {
+	if choice == "" {
+		return anyValue
+	}
+	return choice
 }
 
 func truncate[T any](items []T, limit int) ([]T, bool) {

@@ -30,20 +30,22 @@ func incidentIDs(incidents []dora.Incident) []int64 {
 
 func TestIncidentsAreSelectedBySeverityStatusAndCause(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		filter dora.IncidentFilter
-		want   []int64
+		name     string
+		severity dora.Severity
+		status   dora.Status
+		cause    dora.Cause
+		want     []int64
 	}{
-		{"an empty filter selects every incident", dora.IncidentFilter{}, []int64{1, 2, 3, 4}},
-		{"a severity selects only that severity", dora.IncidentFilter{Severity: dora.Sev2}, []int64{1, 4}},
-		{"open selects the unresolved", dora.IncidentFilter{Status: dora.Open}, []int64{2, 4}},
-		{"resolved selects the resolved", dora.IncidentFilter{Status: dora.Resolved}, []int64{1, 3}},
-		{"a deployment cause selects those a deployment caused", dora.IncidentFilter{CausedBy: dora.CausedByDeployment}, []int64{1, 3, 4}},
-		{"no cause selects those no deployment caused", dora.IncidentFilter{CausedBy: dora.CausedByNothing}, []int64{2}},
-		{"the conditions combine", dora.IncidentFilter{Severity: dora.Sev2, Status: dora.Open}, []int64{4}},
+		{"an empty filter selects every incident", dora.AnySeverity, dora.AnyStatus, dora.AnyCause, []int64{1, 2, 3, 4}},
+		{"a severity selects only that severity", dora.Sev2, dora.AnyStatus, dora.AnyCause, []int64{1, 4}},
+		{"open selects the unresolved", dora.AnySeverity, dora.Open, dora.AnyCause, []int64{2, 4}},
+		{"resolved selects the resolved", dora.AnySeverity, dora.Resolved, dora.AnyCause, []int64{1, 3}},
+		{"a deployment cause selects those a deployment caused", dora.AnySeverity, dora.AnyStatus, dora.CausedByDeployment, []int64{1, 3, 4}},
+		{"no cause selects those no deployment caused", dora.AnySeverity, dora.AnyStatus, dora.CausedByNothing, []int64{2}},
+		{"the conditions combine", dora.Sev2, dora.Open, dora.AnyCause, []int64{4}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := incidentIDs(dora.SelectIncidents(incidents, tc.filter)); !slices.Equal(got, tc.want) {
+			if got := incidentIDs(dora.SelectIncidents(incidents, tc.severity, tc.status, tc.cause)); !slices.Equal(got, tc.want) {
 				t.Errorf("ids = %v, want %v", got, tc.want)
 			}
 		})
