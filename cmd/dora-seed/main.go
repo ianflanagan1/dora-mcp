@@ -21,12 +21,6 @@ import (
 	"github.com/ianflanagan1/dora-mcp/internal/store"
 )
 
-// The data covers a fixed year, so the same seed always gives the same file.
-var window = dora.Window{
-	From: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
-	To:   time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-}
-
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "dora-seed:", err)
@@ -44,6 +38,11 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 		return err
 	}
 
+	// The data covers a fixed year, so the same seed always gives the same file.
+	window := dora.Window{
+		From: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
+		To:   time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+	}
 	if *force {
 		if err := os.Remove(*dbPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

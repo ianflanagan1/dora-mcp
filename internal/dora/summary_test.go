@@ -21,7 +21,7 @@ func incidentGroupNames(groups []dora.IncidentGroup) []string {
 }
 
 func TestIncidentsBySeverityListEverySeverityIncludingThoseWithNone(t *testing.T) {
-	groups := dora.SummariseIncidents(services, dora.IncidentsBySeverity, incidents)
+	groups := dora.SummariseIncidents(services(), dora.IncidentsBySeverity, sampleIncidents())
 
 	if got, want := incidentGroupNames(groups), []string{"sev1", "sev2", "sev3"}; !slices.Equal(got, want) {
 		t.Fatalf("groups = %v, want %v", got, want)
@@ -30,18 +30,18 @@ func TestIncidentsBySeverityListEverySeverityIncludingThoseWithNone(t *testing.T
 		t.Errorf("counts = %d, %d, %d, want 1, 2, 1", groups[0].Incidents, groups[1].Incidents, groups[2].Incidents)
 	}
 
-	none := dora.SummariseIncidents(services, dora.IncidentsBySeverity, nil)
+	none := dora.SummariseIncidents(services(), dora.IncidentsBySeverity, nil)
 	if len(none) != 3 || none[0].Incidents != 0 || none[0].RecoveryMedianHours != nil {
 		t.Errorf("groups with no incidents = %+v, want three, empty", none)
 	}
 }
 
 func TestIncidentsByTeamCountOpenAndDeploymentCausedOnesAndTakeTheMedianRecovery(t *testing.T) {
-	groups := dora.SummariseIncidents(services, dora.IncidentsByTeam, []dora.Incident{
-		ofService("api", incidents[0]),
-		ofService("worker", incidents[2]),
-		ofService("worker", incidents[1]),
-		ofService("web", incidents[3]),
+	groups := dora.SummariseIncidents(services(), dora.IncidentsByTeam, []dora.Incident{
+		ofService("api", sampleIncidents()[0]),
+		ofService("worker", sampleIncidents()[2]),
+		ofService("worker", sampleIncidents()[1]),
+		ofService("web", sampleIncidents()[3]),
 	})
 
 	if got, want := incidentGroupNames(groups), []string{"Core", "Front", "Quiet"}; !slices.Equal(got, want) {

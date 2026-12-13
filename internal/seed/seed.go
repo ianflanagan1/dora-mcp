@@ -40,13 +40,16 @@ func profiles() ([]deliveryprofile.Profile, error) {
 	return ps, nil
 }
 
-var titles = []string{
-	"Elevated 5xx error rate",
-	"Latency above SLO",
-	"Failed requests after release",
-	"Data not updating",
-	"Login failures for some users",
-	"Background jobs stuck",
+// incidentTitles are the titles a made-up incident may have.
+func incidentTitles() []string {
+	return []string{
+		"Elevated 5xx error rate",
+		"Latency above SLO",
+		"Failed requests after release",
+		"Data not updating",
+		"Login failures for some users",
+		"Background jobs stuck",
+	}
 }
 
 // Generate returns made-up records of deployments, changes and incidents in
@@ -125,6 +128,7 @@ func (g *generator) incident(p deliveryprofile.Profile, causedBy *int64, started
 	if !startedAt.Before(g.end) {
 		return
 	}
+	titles := incidentTitles()
 	recovery := g.logNormal(p.RecoveryHours, 0.9)
 	var resolvedAt *time.Time
 	if end := startedAt.Add(recovery); end.Before(g.end) {

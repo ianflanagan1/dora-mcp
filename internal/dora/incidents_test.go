@@ -7,17 +7,19 @@ import (
 	"github.com/ianflanagan1/dora-mcp/internal/dora"
 )
 
-var incidents = []dora.Incident{
-	{
-		ID: 1, CausedByDeploymentID: new(int64(1)), Severity: "sev2",
-		StartedAt: at("2026-03-02T10:00:00Z"), ResolvedAt: new(at("2026-03-02T13:00:00Z")),
-	},
-	{ID: 2, Severity: "sev3", StartedAt: at("2026-03-03T10:00:00Z")},
-	{
-		ID: 3, CausedByDeploymentID: new(int64(2)), Severity: "sev1",
-		StartedAt: at("2026-03-04T10:00:00Z"), ResolvedAt: new(at("2026-03-04T18:00:00Z")),
-	},
-	{ID: 4, CausedByDeploymentID: new(int64(3)), Severity: "sev2", StartedAt: at("2026-03-05T10:00:00Z")},
+func sampleIncidents() []dora.Incident {
+	return []dora.Incident{
+		{
+			ID: 1, CausedByDeploymentID: new(int64(1)), Severity: "sev2",
+			StartedAt: at("2026-03-02T10:00:00Z"), ResolvedAt: new(at("2026-03-02T13:00:00Z")),
+		},
+		{ID: 2, Severity: "sev3", StartedAt: at("2026-03-03T10:00:00Z")},
+		{
+			ID: 3, CausedByDeploymentID: new(int64(2)), Severity: "sev1",
+			StartedAt: at("2026-03-04T10:00:00Z"), ResolvedAt: new(at("2026-03-04T18:00:00Z")),
+		},
+		{ID: 4, CausedByDeploymentID: new(int64(3)), Severity: "sev2", StartedAt: at("2026-03-05T10:00:00Z")},
+	}
 }
 
 func incidentIDs(incidents []dora.Incident) []int64 {
@@ -45,7 +47,7 @@ func TestIncidentsAreSelectedBySeverityStatusAndCause(t *testing.T) {
 		{"the conditions combine", dora.Sev2, dora.Open, dora.AnyCause, []int64{4}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := incidentIDs(dora.SelectIncidents(incidents, tc.severity, tc.status, tc.cause)); !slices.Equal(got, tc.want) {
+			if got := incidentIDs(dora.SelectIncidents(sampleIncidents(), tc.severity, tc.status, tc.cause)); !slices.Equal(got, tc.want) {
 				t.Errorf("ids = %v, want %v", got, tc.want)
 			}
 		})
@@ -53,7 +55,8 @@ func TestIncidentsAreSelectedBySeverityStatusAndCause(t *testing.T) {
 }
 
 func TestIncidentsAreSortedOldestFirstUnlessAskedOtherwise(t *testing.T) {
-	shuffled := []dora.Incident{incidents[2], incidents[0], incidents[3], incidents[1]}
+	sample := sampleIncidents()
+	shuffled := []dora.Incident{sample[2], sample[0], sample[3], sample[1]}
 
 	if got := incidentIDs(dora.SortIncidents(shuffled, dora.IncidentsOldestFirst)); !slices.Equal(got, []int64{1, 2, 3, 4}) {
 		t.Errorf("oldest first = %v", got)
@@ -64,7 +67,7 @@ func TestIncidentsAreSortedOldestFirstUnlessAskedOtherwise(t *testing.T) {
 }
 
 func TestLongestRecoveryPutsTheSlowestResolvedFirstAndOpenIncidentsLast(t *testing.T) {
-	got := incidentIDs(dora.SortIncidents(incidents, dora.LongestRecovery))
+	got := incidentIDs(dora.SortIncidents(sampleIncidents(), dora.LongestRecovery))
 
 	if want := []int64{3, 1, 2, 4}; !slices.Equal(got, want) {
 		t.Errorf("order = %v, want %v", got, want)
@@ -72,7 +75,7 @@ func TestLongestRecoveryPutsTheSlowestResolvedFirstAndOpenIncidentsLast(t *testi
 }
 
 func TestSortingLeavesTheGivenIncidentsInTheirOrder(t *testing.T) {
-	given := slices.Clone(incidents)
+	given := slices.Clone(sampleIncidents())
 	dora.SortIncidents(given, dora.IncidentsNewestFirst)
 
 	if got := incidentIDs(given); !slices.Equal(got, []int64{1, 2, 3, 4}) {
@@ -81,8 +84,8 @@ func TestSortingLeavesTheGivenIncidentsInTheirOrder(t *testing.T) {
 }
 
 func TestRecoveryTimeIsHoursFromStartToResolutionAndAbsentWhileOpen(t *testing.T) {
-	assertFloat(t, "recovery", incidents[2].RecoveryHours(), 8)
-	if got := incidents[1].RecoveryHours(); got != nil {
+	assertFloat(t, "recovery", sampleIncidents()[2].RecoveryHours(), 8)
+	if got := sampleIncidents()[1].RecoveryHours(); got != nil {
 		t.Errorf("open incident recovery = %v, want nil", *got)
 	}
 }
