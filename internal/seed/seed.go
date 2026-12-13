@@ -12,25 +12,32 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/ianflanagan1/dora-mcp/internal/deliveryprofile"
 	"github.com/ianflanagan1/dora-mcp/internal/dora"
 )
 
-type profile struct {
-	name, team string
-	// deploysPerWeekday is the mean number of planned deployments each weekday.
-	deploysPerWeekday float64
-	leadTimeHours     float64 // median, commit to production
-	failureChance     float64 // chance a deployment causes an incident
-	recoveryHours     float64 // median, incident start to resolution
-}
-
-var profiles = []profile{
-	{"payments-api", "Payments", 3.0, 6, 0.04, 0.8},
-	{"checkout-web", "Payments", 1.8, 18, 0.08, 1.5},
-	{"auth-service", "Platform", 1.2, 12, 0.06, 1},
-	{"search-service", "Discovery", 0.8, 40, 0.12, 4},
-	{"recommendations", "Discovery", 0.35, 90, 0.18, 10},
-	{"billing-batch", "Finance", 0.12, 240, 0.3, 30},
+// profiles returns the delivery profile of each made-up service.
+func profiles() ([]deliveryprofile.Profile, error) {
+	measures := []struct {
+		name, team                                                     string
+		deploysPerWeekday, leadTimeHours, failureChance, recoveryHours float64
+	}{
+		{"payments-api", "Payments", 3.0, 6, 0.04, 0.8},
+		{"checkout-web", "Payments", 1.8, 18, 0.08, 1.5},
+		{"auth-service", "Platform", 1.2, 12, 0.06, 1},
+		{"search-service", "Discovery", 0.8, 40, 0.12, 4},
+		{"recommendations", "Discovery", 0.35, 90, 0.18, 10},
+		{"billing-batch", "Finance", 0.12, 240, 0.3, 30},
+	}
+	ps := make([]deliveryprofile.Profile, 0, len(measures))
+	for _, m := range measures {
+		p, err := deliveryprofile.ParseProfile(m.name, m.team, m.deploysPerWeekday, m.leadTimeHours, m.failureChance, m.recoveryHours)
+		if err != nil {
+			return nil, err
+		}
+		ps = append(ps, p)
+	}
+	return ps, nil
 }
 
 var titles = []string{
@@ -44,16 +51,26 @@ var titles = []string{
 
 // Generate returns made-up records of deployments, changes and incidents in
 // the window.
-func Generate(seed uint64, w dora.Window) dora.Records {
+func Generate(seed uint64, w dora.Window) (dora.Records, error) {
+	ps, err := profiles()
+	if err != nil {
+		return dora.Records{}, err
+	}
 	g := &generator{
 		rng: rand.New(rand.NewPCG(seed, seed)), //nolint:gosec // fake data, not security
 		end: w.To,
+		records: dora.Records{
+			Services:    []dora.Service{},
+			Deployments: []dora.Deployment{},
+			Changes:     []dora.Change{},
+			Incidents:   []dora.Incident{},
+		},
 	}
-	for _, p := range profiles {
-		g.records.Services = append(g.records.Services, dora.Service{Name: p.name, Team: p.team})
+	for _, p := range ps {
+		g.records.Services = append(g.records.Services, dora.Service{Name: p.Name, Team: p.Team})
 		g.service(p, w)
 	}
-	return g.records
+	return g.records, nil
 }
 
 type generator struct {
@@ -62,12 +79,12 @@ type generator struct {
 	records dora.Records
 }
 
-func (g *generator) service(p profile, w dora.Window) {
+func (g *generator) service(p deliveryprofile.Profile, w dora.Window) {
 	for day := w.From; day.Before(w.To); day = day.AddDate(0, 0, 1) {
 		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
 			continue
 		}
-		for range g.poisson(p.deploysPerWeekday) {
+		for range g.poisson(p.DeploysPerWeekday) {
 			g.deployment(p, day.Add(g.between(9*time.Hour, 18*time.Hour)), false)
 		}
 		// Roughly one incident a quarter that no deployment caused.
@@ -77,18 +94,18 @@ func (g *generator) service(p profile, w dora.Window) {
 	}
 }
 
-func (g *generator) deployment(p profile, deployedAt time.Time, remediation bool) {
+func (g *generator) deployment(p deliveryprofile.Profile, deployedAt time.Time, remediation bool) {
 	if !deployedAt.Before(g.end) {
 		return
 	}
 	id := int64(len(g.records.Deployments) + 1)
 	g.records.Deployments = append(g.records.Deployments, dora.Deployment{
-		ID: id, Service: p.name, DeployedAt: deployedAt, Remediation: remediation,
+		ID: id, Service: p.Name, DeployedAt: deployedAt, Remediation: remediation,
 	})
 
-	changes, leadTime := 1+g.rng.IntN(5), p.leadTimeHours
+	changes, leadTime := 1+g.rng.IntN(5), p.LeadTimeHours
 	if remediation {
-		changes, leadTime = 1, p.recoveryHours/2
+		changes, leadTime = 1, p.RecoveryHours/2
 	}
 	for range changes {
 		g.records.Changes = append(g.records.Changes, dora.Change{
@@ -99,23 +116,23 @@ func (g *generator) deployment(p profile, deployedAt time.Time, remediation bool
 		})
 	}
 
-	if !remediation && g.rng.Float64() < p.failureChance {
+	if !remediation && g.rng.Float64() < p.FailureChance {
 		g.incident(p, &id, deployedAt.Add(g.between(5*time.Minute, 6*time.Hour)))
 	}
 }
 
-func (g *generator) incident(p profile, causedBy *int64, startedAt time.Time) {
+func (g *generator) incident(p deliveryprofile.Profile, causedBy *int64, startedAt time.Time) {
 	if !startedAt.Before(g.end) {
 		return
 	}
-	recovery := g.logNormal(p.recoveryHours, 0.9)
+	recovery := g.logNormal(p.RecoveryHours, 0.9)
 	var resolvedAt *time.Time
 	if end := startedAt.Add(recovery); end.Before(g.end) {
 		resolvedAt = &end
 	}
 	g.records.Incidents = append(g.records.Incidents, dora.Incident{
 		ID:                   int64(len(g.records.Incidents) + 1),
-		Service:              p.name,
+		Service:              p.Name,
 		CausedByDeploymentID: causedBy,
 		Severity:             []string{"sev1", "sev2", "sev2", "sev3", "sev3", "sev3"}[g.rng.IntN(6)],
 		Title:                titles[g.rng.IntN(len(titles))],

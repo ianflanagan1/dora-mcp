@@ -71,12 +71,13 @@ devbox run -- task fmt     # format and sort imports
 Layout:
 
 ```
-cmd/dora-mcp/      the server program
-cmd/dora-seed/     the program that makes the fake database
-internal/dora/     the metric calculations, free of storage and MCP
-internal/store/    SQLite access and the schema
-internal/seed/     the fake-data generator
-internal/server/   the MCP tools, free of any transport
+cmd/dora-mcp/             the server program
+cmd/dora-seed/            the program that makes the fake database
+internal/dora/            the metric calculations, free of storage and MCP
+internal/store/           SQLite access and the schema
+internal/seed/            the fake-data generator
+internal/deliveryprofile/ how each made-up service delivers, for the generator
+internal/server/          the MCP tools, free of any transport
 ```
 
 The database and compiled programs are gitignored. Recreate them with `devbox run -- task seed` and `devbox run -- task build`.

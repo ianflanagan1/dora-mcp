@@ -49,7 +49,11 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 			return err
 		}
 	}
-	err := store.Create(ctx, *dbPath, seed.Generate(*seedValue, window))
+	records, err := seed.Generate(*seedValue, window)
+	if err != nil {
+		return err
+	}
+	err = store.Create(ctx, *dbPath, records)
 	if errors.Is(err, store.ErrExists) {
 		return fmt.Errorf("%w (use -force to replace it)", err)
 	}

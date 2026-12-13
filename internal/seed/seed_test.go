@@ -14,20 +14,30 @@ var year = dora.Window{
 	To:   time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 }
 
+// generate returns the records the seed generates over the year.
+func generate(t *testing.T, seedValue uint64, w dora.Window) dora.Records {
+	t.Helper()
+	r, err := seed.Generate(seedValue, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func TestTheSameSeedProducesTheSameRecords(t *testing.T) {
-	if !reflect.DeepEqual(seed.Generate(1, year), seed.Generate(1, year)) {
+	if !reflect.DeepEqual(generate(t, 1, year), generate(t, 1, year)) {
 		t.Error("two sets of records from seed 1 differ")
 	}
 }
 
 func TestDifferentSeedsProduceDifferentRecords(t *testing.T) {
-	if reflect.DeepEqual(seed.Generate(1, year), seed.Generate(2, year)) {
+	if reflect.DeepEqual(generate(t, 1, year), generate(t, 2, year)) {
 		t.Error("records from seeds 1 and 2 are identical")
 	}
 }
 
 func TestRecordsFallInsideTheWindow(t *testing.T) {
-	r := seed.Generate(1, year)
+	r := generate(t, 1, year)
 
 	inside := func(at time.Time) bool { return !at.Before(year.From) && at.Before(year.To) }
 	for _, d := range r.Deployments {
@@ -43,7 +53,7 @@ func TestRecordsFallInsideTheWindow(t *testing.T) {
 }
 
 func TestRecordsReferToEachOtherConsistently(t *testing.T) {
-	r := seed.Generate(1, year)
+	r := generate(t, 1, year)
 	services := map[string]bool{}
 	for _, s := range r.Services {
 		services[s.Name] = true
@@ -87,7 +97,7 @@ func TestRecordsReferToEachOtherConsistently(t *testing.T) {
 }
 
 func TestEveryServiceHasDeploymentsChangesAndIncidents(t *testing.T) {
-	r := seed.Generate(1, year)
+	r := generate(t, 1, year)
 	if len(r.Services) < 4 {
 		t.Fatalf("got %d services, want several", len(r.Services))
 	}
@@ -108,7 +118,7 @@ func TestEveryServiceHasDeploymentsChangesAndIncidents(t *testing.T) {
 }
 
 func TestFrequentSmallReleasesFailLessAndRecoverFasterThanRareLargeOnes(t *testing.T) {
-	r := seed.Generate(1, year)
+	r := generate(t, 1, year)
 
 	fast, slow := metrics(r, "payments-api"), metrics(r, "billing-batch")
 
