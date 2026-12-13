@@ -79,12 +79,12 @@ func SelectIncidents(incidents []Incident, f IncidentFilter) []Incident {
 // broken by start time, oldest first.
 func SortIncidents(incidents []Incident, o IncidentOrder) []Incident {
 	sorted := slices.Clone(incidents)
-	oldestFirst := func(a, b Incident) int {
+	oldestFirst := func(a Incident, b Incident) int {
 		return cmp.Or(a.StartedAt.Compare(b.StartedAt), cmp.Compare(a.ID, b.ID))
 	}
 	switch o {
 	case IncidentsNewestFirst:
-		slices.SortStableFunc(sorted, func(a, b Incident) int { return oldestFirst(b, a) })
+		slices.SortStableFunc(sorted, func(a Incident, b Incident) int { return oldestFirst(b, a) })
 	case LongestRecovery:
 		slices.SortStableFunc(sorted, largestFirst(Incident.RecoveryHours, oldestFirst))
 	default:

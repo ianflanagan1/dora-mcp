@@ -78,12 +78,12 @@ func SelectDeployments(summaries []DeploymentSummary, f DeploymentFilter) []Depl
 // changes last. Ties are broken by deployment time, oldest first.
 func SortDeployments(summaries []DeploymentSummary, o DeploymentOrder) []DeploymentSummary {
 	sorted := slices.Clone(summaries)
-	oldestFirst := func(a, b DeploymentSummary) int {
+	oldestFirst := func(a DeploymentSummary, b DeploymentSummary) int {
 		return cmp.Or(a.DeployedAt.Compare(b.DeployedAt), cmp.Compare(a.ID, b.ID))
 	}
 	switch o {
 	case DeploymentsNewestFirst:
-		slices.SortStableFunc(sorted, func(a, b DeploymentSummary) int { return oldestFirst(b, a) })
+		slices.SortStableFunc(sorted, func(a DeploymentSummary, b DeploymentSummary) int { return oldestFirst(b, a) })
 	case LongestLeadTime:
 		slices.SortStableFunc(sorted, largestFirst(func(s DeploymentSummary) *float64 { return s.LongestLeadTimeHours }, oldestFirst))
 	default:

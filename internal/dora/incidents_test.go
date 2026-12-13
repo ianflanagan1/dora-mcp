@@ -8,12 +8,16 @@ import (
 )
 
 var incidents = []dora.Incident{
-	{ID: 1, CausedByDeploymentID: ptr[int64](1), Severity: "sev2",
-		StartedAt: at("2026-03-02T10:00:00Z"), ResolvedAt: ptr(at("2026-03-02T13:00:00Z"))},
+	{
+		ID: 1, CausedByDeploymentID: new(int64(1)), Severity: "sev2",
+		StartedAt: at("2026-03-02T10:00:00Z"), ResolvedAt: new(at("2026-03-02T13:00:00Z")),
+	},
 	{ID: 2, Severity: "sev3", StartedAt: at("2026-03-03T10:00:00Z")},
-	{ID: 3, CausedByDeploymentID: ptr[int64](2), Severity: "sev1",
-		StartedAt: at("2026-03-04T10:00:00Z"), ResolvedAt: ptr(at("2026-03-04T18:00:00Z"))},
-	{ID: 4, CausedByDeploymentID: ptr[int64](3), Severity: "sev2", StartedAt: at("2026-03-05T10:00:00Z")},
+	{
+		ID: 3, CausedByDeploymentID: new(int64(2)), Severity: "sev1",
+		StartedAt: at("2026-03-04T10:00:00Z"), ResolvedAt: new(at("2026-03-04T18:00:00Z")),
+	},
+	{ID: 4, CausedByDeploymentID: new(int64(3)), Severity: "sev2", StartedAt: at("2026-03-05T10:00:00Z")},
 }
 
 func incidentIDs(incidents []dora.Incident) []int64 {

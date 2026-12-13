@@ -23,8 +23,6 @@ func at(s string) time.Time {
 	return t
 }
 
-func ptr[T any](v T) *T { return &v }
-
 var fixture = dora.Records{
 	Services: []dora.Service{{Name: "api", Team: "Core"}, {Name: "web", Team: "Front"}},
 	Deployments: []dora.Deployment{
@@ -38,12 +36,18 @@ var fixture = dora.Records{
 		{ID: 2, DeploymentID: 4, SHA: "bbb", CommittedAt: at("2026-03-09T08:00:00Z")},
 	},
 	Incidents: []dora.Incident{
-		{ID: 1, Service: "api", CausedByDeploymentID: ptr[int64](1), Severity: "sev2", Title: "Before the week",
-			StartedAt: at("2026-03-02T09:00:00Z"), ResolvedAt: ptr(at("2026-03-02T10:00:00Z"))},
-		{ID: 3, Service: "web", Severity: "sev3", Title: "Network blip",
-			StartedAt: at("2026-03-05T09:00:00Z"), ResolvedAt: ptr(at("2026-03-05T09:30:00Z"))},
-		{ID: 2, Service: "api", CausedByDeploymentID: ptr[int64](2), Severity: "sev1", Title: "After the week",
-			StartedAt: at("2026-03-09T09:00:00Z")},
+		{
+			ID: 1, Service: "api", CausedByDeploymentID: new(int64(1)), Severity: "sev2", Title: "Before the week",
+			StartedAt: at("2026-03-02T09:00:00Z"), ResolvedAt: new(at("2026-03-02T10:00:00Z")),
+		},
+		{
+			ID: 3, Service: "web", Severity: "sev3", Title: "Network blip",
+			StartedAt: at("2026-03-05T09:00:00Z"), ResolvedAt: new(at("2026-03-05T09:30:00Z")),
+		},
+		{
+			ID: 2, Service: "api", CausedByDeploymentID: new(int64(2)), Severity: "sev1", Title: "After the week",
+			StartedAt: at("2026-03-09T09:00:00Z"),
+		},
 	},
 }
 
@@ -79,7 +83,7 @@ func ids[T any](items []T, id func(T) int64) []int64 {
 	return out
 }
 
-func assertIDs(t *testing.T, got, want []int64) {
+func assertIDs(t *testing.T, got []int64, want []int64) {
 	t.Helper()
 	if !slices.Equal(got, want) {
 		t.Fatalf("ids = %v, want %v", got, want)

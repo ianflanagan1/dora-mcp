@@ -24,8 +24,6 @@ func at(s string) time.Time {
 	return t
 }
 
-func ptr[T any](v T) *T { return &v }
-
 var fixture = dora.Records{
 	Services: []dora.Service{{Name: "api", Team: "Core"}, {Name: "web", Team: "Front"}, {Name: "worker", Team: "Core"}},
 	Deployments: []dora.Deployment{
@@ -41,13 +39,19 @@ var fixture = dora.Records{
 		{ID: 2, DeploymentID: 2, SHA: "bbbbbbbb22222222", CommittedAt: at("2026-03-03T06:00:00Z")},
 	},
 	Incidents: []dora.Incident{
-		{ID: 1, Service: "api", CausedByDeploymentID: ptr[int64](1), Severity: "sev2", Title: "Errors",
-			StartedAt: at("2026-03-02T11:00:00Z"), ResolvedAt: ptr(at("2026-03-02T14:00:00Z"))},
+		{
+			ID: 1, Service: "api", CausedByDeploymentID: new(int64(1)), Severity: "sev2", Title: "Errors",
+			StartedAt: at("2026-03-02T11:00:00Z"), ResolvedAt: new(at("2026-03-02T14:00:00Z")),
+		},
 		{ID: 2, Service: "web", Severity: "sev3", Title: "Network blip", StartedAt: at("2026-03-05T09:00:00Z")},
-		{ID: 3, Service: "worker", CausedByDeploymentID: ptr[int64](5), Severity: "sev1", Title: "Jobs stuck",
-			StartedAt: at("2026-03-05T11:00:00Z"), ResolvedAt: ptr(at("2026-03-05T12:00:00Z"))},
-		{ID: 4, Service: "web", CausedByDeploymentID: ptr[int64](6), Severity: "sev2", Title: "Slow pages",
-			StartedAt: at("2026-03-09T01:00:00Z"), ResolvedAt: ptr(at("2026-03-09T09:00:00Z"))},
+		{
+			ID: 3, Service: "worker", CausedByDeploymentID: new(int64(5)), Severity: "sev1", Title: "Jobs stuck",
+			StartedAt: at("2026-03-05T11:00:00Z"), ResolvedAt: new(at("2026-03-05T12:00:00Z")),
+		},
+		{
+			ID: 4, Service: "web", CausedByDeploymentID: new(int64(6)), Severity: "sev2", Title: "Slow pages",
+			StartedAt: at("2026-03-09T01:00:00Z"), ResolvedAt: new(at("2026-03-09T09:00:00Z")),
+		},
 	},
 }
 
@@ -134,15 +138,17 @@ func TestEveryToolIsAdvertisedAsReadOnly(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"compare_dora_metrics", "find_commit", "get_deployment", "get_dora_metrics", "get_dora_trend",
-		"list_deployments", "list_incidents", "list_services", "summarise_incidents"}
+	want := []string{
+		"compare_dora_metrics", "find_commit", "get_deployment", "get_dora_metrics", "get_dora_trend",
+		"list_deployments", "list_incidents", "list_services", "summarise_incidents",
+	}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
 }
 
 // property returns the input schema a tool advertises for one argument.
-func property(t *testing.T, s *mcp.ClientSession, tool, name string) map[string]any {
+func property(t *testing.T, s *mcp.ClientSession, tool string, name string) map[string]any {
 	t.Helper()
 	res, err := s.ListTools(t.Context(), nil)
 	if err != nil {
@@ -453,8 +459,10 @@ func TestIncidentsCanBeListedSlowestRecoveryFirstWithTheirRecoveryTimes(t *testi
 }
 
 func TestIncidentsNoDeploymentCausedCannotBeSelectedByTheirCausingDeployment(t *testing.T) {
-	got := callError(t, connect(t), "list_incidents", map[string]any{"from": "2026-03-02", "to": "2026-03-08",
-		"window_applies_to": "causing_deployment", "caused_by": "none"})
+	got := callError(t, connect(t), "list_incidents", map[string]any{
+		"from": "2026-03-02", "to": "2026-03-08",
+		"window_applies_to": "causing_deployment", "caused_by": "none",
+	})
 
 	if !strings.Contains(got, "incident_start") {
 		t.Errorf("error %q does not say to select by incident_start", got)

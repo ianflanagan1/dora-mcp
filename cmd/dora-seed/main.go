@@ -34,7 +34,7 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer) error {
 	flags := flag.NewFlagSet("dora-seed", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dbPath := flags.String("db", "data/dora.sqlite", "path of the database to create")

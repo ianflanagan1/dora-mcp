@@ -138,7 +138,7 @@ func write(ctx context.Context, db *sql.DB, r dora.Records) error {
 	return tx.Commit()
 }
 
-func dsn(path, query string) string {
+func dsn(path string, query string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
@@ -166,7 +166,7 @@ func (s *Store) Services(ctx context.Context) ([]dora.Service, error) {
 
 // DataRange returns the times of the first and last deployments, or two zero
 // times when there are none.
-func (s *Store) DataRange(ctx context.Context) (first, last time.Time, err error) {
+func (s *Store) DataRange(ctx context.Context) (first time.Time, last time.Time, err error) {
 	var firstAt, lastAt sql.NullString
 	err = s.db.QueryRowContext(ctx, `SELECT MIN(deployed_at), MAX(deployed_at) FROM deployments`).Scan(&firstAt, &lastAt)
 	if err != nil || !firstAt.Valid {

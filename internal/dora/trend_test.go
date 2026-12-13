@@ -26,7 +26,7 @@ func assertBuckets(t *testing.T, got []dora.Bucket, want []span) {
 	}
 }
 
-func window(from, to string) dora.Window {
+func window(from string, to string) dora.Window {
 	return dora.Window{From: at(from), To: at(to)}
 }
 

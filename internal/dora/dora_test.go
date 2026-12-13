@@ -20,16 +20,14 @@ func at(s string) time.Time {
 	return t
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func deployment(id int64, deployedAt string) dora.Deployment {
 	return dora.Deployment{ID: id, Service: "api", DeployedAt: at(deployedAt)}
 }
 
-func incident(causedBy int64, startedAt, resolvedAt string) dora.Incident {
+func incident(causedBy int64, startedAt string, resolvedAt string) dora.Incident {
 	i := dora.Incident{CausedByDeploymentID: &causedBy, StartedAt: at(startedAt)}
 	if resolvedAt != "" {
-		i.ResolvedAt = ptr(at(resolvedAt))
+		i.ResolvedAt = new(at(resolvedAt))
 	}
 	return i
 }

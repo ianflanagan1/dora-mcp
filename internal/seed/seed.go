@@ -142,11 +142,11 @@ func (g *generator) poisson(mean float64) int {
 
 // logNormal returns a right-skewed duration with the given median in hours,
 // the usual shape of lead and recovery times.
-func (g *generator) logNormal(medianHours, spread float64) time.Duration {
+func (g *generator) logNormal(medianHours float64, spread float64) time.Duration {
 	hours := math.Exp(math.Log(medianHours) + spread*g.rng.NormFloat64())
 	return time.Duration(hours * float64(time.Hour)).Truncate(time.Second)
 }
 
-func (g *generator) between(lo, hi time.Duration) time.Duration {
+func (g *generator) between(lo time.Duration, hi time.Duration) time.Duration {
 	return (lo + time.Duration(g.rng.Int64N(int64(hi-lo)))).Truncate(time.Second)
 }

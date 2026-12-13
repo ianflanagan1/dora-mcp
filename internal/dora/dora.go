@@ -149,7 +149,7 @@ func percentile(values []float64, p float64) *float64 {
 	return &v
 }
 
-func ratio(n, d int) *float64 {
+func ratio(n int, d int) *float64 {
 	v := float64(n) / float64(d)
 	return &v
 }
