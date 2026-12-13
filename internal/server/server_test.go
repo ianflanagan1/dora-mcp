@@ -262,7 +262,9 @@ func TestTeamMetricsPoolTheDeploymentsOfTheTeamsServices(t *testing.T) {
 	}
 }
 
-type comparison struct {
+// comparison is the shape of compare_dora_metrics's output that the tests
+// read.
+type comparison = struct {
 	Groups []struct {
 		Name              string
 		Deployments       int
@@ -393,7 +395,9 @@ func TestAListingThatFitsTheLimitIsNotTruncated(t *testing.T) {
 	}
 }
 
-type incidentListing struct {
+// incidentListing is the shape of list_incidents's output that the tests
+// read.
+type incidentListing = struct {
 	Incidents []struct {
 		ID            int64
 		RecoveryHours *float64 `json:"recovery_hours"`
@@ -401,7 +405,7 @@ type incidentListing struct {
 	Truncated bool
 }
 
-func (l incidentListing) ids() []int64 {
+func listedIncidentIDs(l incidentListing) []int64 {
 	ids := []int64{}
 	for _, i := range l.Incidents {
 		ids = append(ids, i.ID)
@@ -420,10 +424,10 @@ func listIncidents(t *testing.T, s *mcp.ClientSession, args map[string]any) inci
 func TestTheIncidentsBehindAPeriodsFailuresIncludeOnesThatStartedAfterIt(t *testing.T) {
 	s := connect(t)
 
-	if got := listIncidents(t, s, map[string]any{}).ids(); !slices.Equal(got, []int64{1, 2, 3}) {
+	if got := listedIncidentIDs(listIncidents(t, s, map[string]any{})); !slices.Equal(got, []int64{1, 2, 3}) {
 		t.Errorf("incidents started in the period = %v, want [1 2 3]", got)
 	}
-	got := listIncidents(t, s, map[string]any{"window_applies_to": "causing_deployment"}).ids()
+	got := listedIncidentIDs(listIncidents(t, s, map[string]any{"window_applies_to": "causing_deployment"}))
 	if !slices.Equal(got, []int64{1, 3, 4}) {
 		t.Errorf("incidents caused by deployments in the period = %v, want [1 3 4]", got)
 	}
@@ -442,7 +446,7 @@ func TestIncidentsAreFilteredByTeamSeverityStatusAndCause(t *testing.T) {
 		{"by cause", map[string]any{"caused_by": "none"}, []int64{2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := listIncidents(t, s, tc.args).ids(); !slices.Equal(got, tc.want) {
+			if got := listedIncidentIDs(listIncidents(t, s, tc.args)); !slices.Equal(got, tc.want) {
 				t.Errorf("ids = %v, want %v", got, tc.want)
 			}
 		})
@@ -452,7 +456,7 @@ func TestIncidentsAreFilteredByTeamSeverityStatusAndCause(t *testing.T) {
 func TestIncidentsCanBeListedSlowestRecoveryFirstWithTheirRecoveryTimes(t *testing.T) {
 	out := listIncidents(t, connect(t), map[string]any{"window_applies_to": "causing_deployment", "sort": "longest_recovery"})
 
-	if got := out.ids(); !slices.Equal(got, []int64{4, 1, 3}) {
+	if got := listedIncidentIDs(out); !slices.Equal(got, []int64{4, 1, 3}) {
 		t.Fatalf("order = %v, want [4 1 3]", got)
 	}
 	if r := out.Incidents[0].RecoveryHours; r == nil || *r != 8 {
@@ -474,12 +478,14 @@ func TestIncidentsNoDeploymentCausedCannotBeSelectedByTheirCausingDeployment(t *
 func TestAListingLimitAppliesAfterTheFilters(t *testing.T) {
 	out := listIncidents(t, connect(t), map[string]any{"severity": "sev1", "limit": 1})
 
-	if got := out.ids(); !slices.Equal(got, []int64{3}) || out.Truncated {
+	if got := listedIncidentIDs(out); !slices.Equal(got, []int64{3}) || out.Truncated {
 		t.Errorf("ids = %v, truncated = %v, want [3] and false", got, out.Truncated)
 	}
 }
 
-type deploymentListing struct {
+// deploymentListing is the shape of list_deployments's output that the
+// tests read.
+type deploymentListing = struct {
 	Deployments []struct {
 		ID                   int64
 		Changes              int
@@ -489,7 +495,7 @@ type deploymentListing struct {
 	}
 }
 
-func (l deploymentListing) ids() []int64 {
+func listedDeploymentIDs(l deploymentListing) []int64 {
 	ids := []int64{}
 	for _, d := range l.Deployments {
 		ids = append(ids, d.ID)
@@ -529,7 +535,7 @@ func TestDeploymentsAreFilteredByFailureAndRemediation(t *testing.T) {
 		{"a team's deployments that did not fail", map[string]any{"team": "Core", "failed": false}, []int64{2, 4}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := listDeployments(t, s, tc.args).ids(); !slices.Equal(got, tc.want) {
+			if got := listedDeploymentIDs(listDeployments(t, s, tc.args)); !slices.Equal(got, tc.want) {
 				t.Errorf("ids = %v, want %v", got, tc.want)
 			}
 		})
@@ -537,7 +543,7 @@ func TestDeploymentsAreFilteredByFailureAndRemediation(t *testing.T) {
 }
 
 func TestDeploymentsCanBeListedByLongestLeadTime(t *testing.T) {
-	got := listDeployments(t, connect(t), map[string]any{"sort": "longest_lead_time"}).ids()
+	got := listedDeploymentIDs(listDeployments(t, connect(t), map[string]any{"sort": "longest_lead_time"}))
 
 	// Deployments 3, 5, 6 and 4 shipped no commits, so they follow, oldest first.
 	if want := []int64{2, 1, 3, 5, 6, 4}; !slices.Equal(got, want) {

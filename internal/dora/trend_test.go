@@ -7,21 +7,17 @@ import (
 	"github.com/ianflanagan1/dora-mcp/internal/dora"
 )
 
-type span struct {
-	from, to string
-	partial  bool
-}
-
-func assertBuckets(t *testing.T, got []dora.Bucket, want []span) {
+func assertBuckets(t *testing.T, got []dora.Bucket, want []dora.Bucket) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("got %d buckets, want %d: %v", len(got), len(want), got)
 	}
 	for i, w := range want {
 		g := got[i]
-		if !g.From.Equal(at(w.from)) || !g.To.Equal(at(w.to)) || g.Partial != w.partial {
+		if !g.From.Equal(w.From) || !g.To.Equal(w.To) || g.Partial != w.Partial {
 			t.Errorf("bucket %d = %s to %s partial %v, want %s to %s partial %v",
-				i, g.From.Format(time.RFC3339), g.To.Format(time.RFC3339), g.Partial, w.from, w.to, w.partial)
+				i, g.From.Format(time.RFC3339), g.To.Format(time.RFC3339), g.Partial,
+				w.From.Format(time.RFC3339), w.To.Format(time.RFC3339), w.Partial)
 		}
 	}
 }
@@ -34,30 +30,30 @@ func TestWeeksStartOnMondayAndABucketCutShortByThePeriodIsMarkedPartial(t *testi
 	// From a Wednesday to the end of a Thursday.
 	buckets := dora.Buckets(window("2026-03-04T00:00:00Z", "2026-03-20T00:00:00Z"), dora.Weekly)
 
-	assertBuckets(t, buckets, []span{
-		{"2026-03-04T00:00:00Z", "2026-03-09T00:00:00Z", true},
-		{"2026-03-09T00:00:00Z", "2026-03-16T00:00:00Z", false},
-		{"2026-03-16T00:00:00Z", "2026-03-20T00:00:00Z", true},
+	assertBuckets(t, buckets, []dora.Bucket{
+		{Window: window("2026-03-04T00:00:00Z", "2026-03-09T00:00:00Z"), Partial: true},
+		{Window: window("2026-03-09T00:00:00Z", "2026-03-16T00:00:00Z"), Partial: false},
+		{Window: window("2026-03-16T00:00:00Z", "2026-03-20T00:00:00Z"), Partial: true},
 	})
 }
 
 func TestMonthsFollowTheCalendar(t *testing.T) {
 	buckets := dora.Buckets(window("2026-01-01T00:00:00Z", "2026-04-01T00:00:00Z"), dora.Monthly)
 
-	assertBuckets(t, buckets, []span{
-		{"2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", false},
-		{"2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z", false},
-		{"2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z", false},
+	assertBuckets(t, buckets, []dora.Bucket{
+		{Window: window("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"), Partial: false},
+		{Window: window("2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z"), Partial: false},
+		{Window: window("2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z"), Partial: false},
 	})
 }
 
 func TestQuartersFollowTheCalendar(t *testing.T) {
 	buckets := dora.Buckets(window("2026-02-15T00:00:00Z", "2026-10-01T00:00:00Z"), dora.Quarterly)
 
-	assertBuckets(t, buckets, []span{
-		{"2026-02-15T00:00:00Z", "2026-04-01T00:00:00Z", true},
-		{"2026-04-01T00:00:00Z", "2026-07-01T00:00:00Z", false},
-		{"2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z", false},
+	assertBuckets(t, buckets, []dora.Bucket{
+		{Window: window("2026-02-15T00:00:00Z", "2026-04-01T00:00:00Z"), Partial: true},
+		{Window: window("2026-04-01T00:00:00Z", "2026-07-01T00:00:00Z"), Partial: false},
+		{Window: window("2026-07-01T00:00:00Z", "2026-10-01T00:00:00Z"), Partial: false},
 	})
 }
 
