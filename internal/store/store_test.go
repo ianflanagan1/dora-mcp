@@ -15,6 +15,12 @@ import (
 	"github.com/ianflanagan1/dora-mcp/internal/store"
 )
 
+// Constants, so this file compiles only while no code can assign them.
+const (
+	notFound = store.ErrNotFound
+	exists   = store.ErrExists
+)
+
 func at(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
@@ -102,8 +108,8 @@ func incidentID(i dora.Incident) int64     { return i.ID }
 func TestOpeningAMissingDatabaseReportsItIsNotFound(t *testing.T) {
 	_, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "missing.sqlite"))
 
-	if !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("err = %v, want ErrNotFound", err)
+	if !errors.Is(err, notFound) {
+		t.Errorf("err = %v, want %v", err, notFound)
 	}
 }
 
@@ -141,8 +147,8 @@ func TestCreatingOverAnExistingDatabaseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.Create(t.Context(), path, fixture()); !errors.Is(err, store.ErrExists) {
-		t.Errorf("err = %v, want ErrExists", err)
+	if err := store.Create(t.Context(), path, fixture()); !errors.Is(err, exists) {
+		t.Errorf("err = %v, want %v", err, exists)
 	}
 }
 
@@ -319,4 +325,15 @@ func TestChangesAreFoundByAPrefixOfTheirSHA(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertIDs(t, ids(none, func(c dora.Change) int64 { return c.ID }), []int64{})
+}
+
+func TestEachSentinelErrorMatchesOnlyItself(t *testing.T) {
+	sentinels := []error{notFound, exists}
+	for i, err := range sentinels {
+		for j, target := range sentinels {
+			if got, want := errors.Is(err, target), i == j; got != want {
+				t.Errorf("errors.Is(%q, %q) = %t, want %t", err, target, got, want)
+			}
+		}
+	}
 }

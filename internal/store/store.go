@@ -23,11 +23,22 @@ import (
 //go:embed schema.sql
 var schema string
 
-// ErrNotFound is returned by Open when there is no database at the path.
-var ErrNotFound = errors.New("database not found")
+// sentinelError is the type of the errors this package's callers test for.
+// Its errors are constants, so no code can assign one, and match by their
+// text, so each has a text of its own.
+type sentinelError string
 
-// ErrExists is returned by Create when there is already a file at the path.
-var ErrExists = errors.New("database already exists")
+// Error returns the error's text.
+func (e sentinelError) Error() string { return string(e) }
+
+const (
+	// ErrNotFound is returned by Open when there is no database at the path.
+	ErrNotFound = sentinelError("database not found")
+
+	// ErrExists is returned by Create when there is already a file at the
+	// path.
+	ErrExists = sentinelError("database already exists")
+)
 
 // Store reads DORA records from a SQLite database opened read-only.
 type Store struct {
