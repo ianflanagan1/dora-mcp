@@ -26,11 +26,21 @@ func ParseInterval(s string) (Interval, error) {
 	}
 }
 
-// Bucket is one interval of a trend. Partial marks a bucket that the window
-// cuts short, so it covers less than the whole calendar period.
+// Extent is how much of its calendar period a bucket covers.
+type Extent string
+
+// The extents a bucket can have. A bucket that the window cuts short covers
+// part of its period.
+const (
+	WholePeriod  Extent = "whole"
+	PartOfPeriod Extent = "part"
+)
+
+// Bucket is one interval of a trend, and how much of its calendar period the
+// window lets it cover.
 type Bucket struct {
 	Window
-	Partial bool
+	Extent Extent
 }
 
 // TrendPoint is the metrics of one bucket of a trend.
@@ -46,13 +56,22 @@ func Buckets(w Window, iv Interval) []Bucket {
 	for start := iv.start(w.From); start.Before(w.To); {
 		end := iv.next(start)
 		b := Bucket{
-			Window:  Window{From: latest(start, w.From), To: earliest(end, w.To)},
-			Partial: start.Before(w.From) || end.After(w.To),
+			Window: Window{From: latest(start, w.From), To: earliest(end, w.To)},
+			Extent: extent(Window{From: start, To: end}, w),
 		}
 		buckets = append(buckets, b)
 		start = end
 	}
 	return buckets
+}
+
+// extent returns how much of the calendar period the window lets a bucket
+// cover.
+func extent(period Window, w Window) Extent {
+	if period.From.Before(w.From) || period.To.After(w.To) {
+		return PartOfPeriod
+	}
+	return WholePeriod
 }
 
 func latest(a time.Time, b time.Time) time.Time {

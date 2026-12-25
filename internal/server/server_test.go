@@ -404,10 +404,10 @@ func TestAListingThatFitsTheLimitIsNotTruncated(t *testing.T) {
 // read.
 type incidentListing = struct {
 	Incidents []struct {
-		ID            int64
+		ID            int64    `json:"id"`
 		RecoveryHours *float64 `json:"recovery_hours"`
-	}
-	Truncated bool
+	} `json:"incidents"`
+	Truncated bool `json:"truncated"`
 }
 
 func listedIncidentIDs(l incidentListing) []int64 {

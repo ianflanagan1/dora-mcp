@@ -88,7 +88,7 @@ func (g *generator) service(p deliveryprofile.Profile, w dora.Window) {
 			continue
 		}
 		for range g.poisson(p.DeploysPerWeekday) {
-			g.deployment(p, day.Add(g.between(9*time.Hour, 18*time.Hour)), false)
+			g.deployment(p, day.Add(g.between(9*time.Hour, 18*time.Hour)), plannedWork)
 		}
 		// Roughly one incident a quarter that no deployment caused.
 		if g.rng.Float64() < 1.0/65 {
@@ -97,17 +97,27 @@ func (g *generator) service(p deliveryprofile.Profile, w dora.Window) {
 	}
 }
 
-func (g *generator) deployment(p deliveryprofile.Profile, deployedAt time.Time, remediation bool) {
+// work is why the generator makes a deployment.
+type work int
+
+// The reasons the generator makes a deployment: planned work, or a fix for
+// an incident.
+const (
+	plannedWork work = iota
+	remediationWork
+)
+
+func (g *generator) deployment(p deliveryprofile.Profile, deployedAt time.Time, why work) {
 	if !deployedAt.Before(g.end) {
 		return
 	}
 	id := int64(len(g.records.Deployments) + 1)
 	g.records.Deployments = append(g.records.Deployments, dora.Deployment{
-		ID: id, Service: p.Name, DeployedAt: deployedAt, Remediation: remediation,
+		ID: id, Service: p.Name, DeployedAt: deployedAt, Remediation: why == remediationWork,
 	})
 
 	changes, leadTime := 1+g.rng.IntN(5), p.LeadTimeHours
-	if remediation {
+	if why == remediationWork {
 		changes, leadTime = 1, p.RecoveryHours/2
 	}
 	for range changes {
@@ -119,7 +129,7 @@ func (g *generator) deployment(p deliveryprofile.Profile, deployedAt time.Time, 
 		})
 	}
 
-	if !remediation && g.rng.Float64() < p.FailureChance {
+	if why == plannedWork && g.rng.Float64() < p.FailureChance {
 		g.incident(p, &id, deployedAt.Add(g.between(5*time.Minute, 6*time.Hour)))
 	}
 }
@@ -147,7 +157,7 @@ func (g *generator) incident(p deliveryprofile.Profile, causedBy *int64, started
 	// Most failed deployments are fixed forward with a remediation deployment;
 	// the rest are rolled back, which ships nothing new.
 	if causedBy != nil && g.rng.Float64() < 0.6 {
-		g.deployment(p, startedAt.Add(recovery*3/4), true)
+		g.deployment(p, startedAt.Add(recovery*3/4), remediationWork)
 	}
 }
 

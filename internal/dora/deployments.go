@@ -15,11 +15,32 @@ type DeploymentSummary struct {
 	CausedIncidentIDs    []int64  `json:"caused_incident_ids" jsonschema:"the incidents the deployment caused"`
 }
 
-// DeploymentFilter selects deployments. A nil field does not narrow the
-// selection.
+// Outcome is whether a deployment caused an incident, or AnyOutcome to
+// select deployments whatever their outcome.
+type Outcome string
+
+// The outcomes deployments can be selected by. AnyOutcome selects both.
+const (
+	AnyOutcome       Outcome = "any"
+	CausedIncident   Outcome = "caused_incident"
+	CausedNoIncident Outcome = "caused_no_incident"
+)
+
+// Purpose is why a deployment was made, or AnyPurpose to select deployments
+// whatever their purpose.
+type Purpose string
+
+// The purposes deployments can be selected by. AnyPurpose selects both.
+const (
+	AnyPurpose      Purpose = "any"
+	RemediationWork Purpose = "remediation"
+	PlannedWork     Purpose = "planned"
+)
+
+// DeploymentFilter selects deployments by their outcome and their purpose.
 type DeploymentFilter struct {
-	Failed      *bool
-	Remediation *bool
+	Outcome Outcome
+	Purpose Purpose
 }
 
 // DeploymentOrder is the order deployments are listed in.
@@ -105,9 +126,32 @@ func causedIncidents(deployments []Deployment, incidents []Incident) map[int64][
 // order given.
 func SelectDeployments(summaries []DeploymentSummary, f DeploymentFilter) []DeploymentSummary {
 	return slices.DeleteFunc(slices.Clone(summaries), func(s DeploymentSummary) bool {
-		return (f.Failed != nil && s.Failed != *f.Failed) ||
-			(f.Remediation != nil && s.Remediation != *f.Remediation)
+		return !hasOutcome(s, f.Outcome) || !hasPurpose(s, f.Purpose)
 	})
+}
+
+func hasOutcome(s DeploymentSummary, o Outcome) bool {
+	switch o {
+	case AnyOutcome:
+		return true
+	case CausedIncident:
+		return s.Failed
+	case CausedNoIncident:
+		return !s.Failed
+	}
+	panic(fmt.Sprintf("unknown outcome %q", o))
+}
+
+func hasPurpose(s DeploymentSummary, p Purpose) bool {
+	switch p {
+	case AnyPurpose:
+		return true
+	case RemediationWork:
+		return s.Remediation
+	case PlannedWork:
+		return !s.Remediation
+	}
+	panic(fmt.Sprintf("unknown purpose %q", p))
 }
 
 // SortDeployments returns the deployments in the order asked for, leaving the

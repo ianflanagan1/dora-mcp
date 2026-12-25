@@ -331,7 +331,7 @@ func (h handlers) getDoraTrend(ctx context.Context, _ *mcp.CallToolRequest, in T
 		points = append(points, TrendPoint{
 			From:    p.From.Format(dateLayout),
 			To:      p.To.AddDate(0, 0, -1).Format(dateLayout),
-			Partial: p.Partial,
+			Partial: p.Extent == dora.PartOfPeriod,
 			Metrics: p.Metrics,
 		})
 	}
@@ -537,9 +537,35 @@ func (h handlers) listDeployments(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, DeploymentsResult{}, err
 	}
 	summaries := dora.SelectDeployments(dora.SummariseDeployments(r.Deployments, r.Changes, r.Incidents),
-		dora.DeploymentFilter{Failed: in.Failed, Remediation: in.Remediation})
+		dora.DeploymentFilter{Outcome: outcome(in), Purpose: purpose(in)})
 	sorted := dora.SortDeployments(summaries, order)
 	return nil, DeploymentsResult{Deployments: firstOf(sorted, limit), Truncated: len(sorted) > limit}, nil
+}
+
+// outcome returns the outcome the input's failed selects: either, when it is
+// omitted.
+func outcome(in DeploymentsInput) dora.Outcome {
+	switch {
+	case in.Failed == nil:
+		return dora.AnyOutcome
+	case *in.Failed:
+		return dora.CausedIncident
+	default:
+		return dora.CausedNoIncident
+	}
+}
+
+// purpose returns the purpose the input's remediation selects: either, when
+// it is omitted.
+func purpose(in DeploymentsInput) dora.Purpose {
+	switch {
+	case in.Remediation == nil:
+		return dora.AnyPurpose
+	case *in.Remediation:
+		return dora.RemediationWork
+	default:
+		return dora.PlannedWork
+	}
 }
 
 // IncidentWindow is which time of an incident the period of a listing
