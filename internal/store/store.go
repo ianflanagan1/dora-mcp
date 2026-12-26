@@ -56,8 +56,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("opening %s: %w", path, err)
+		return nil, errors.Join(fmt.Errorf("opening %s: %w", path, err), db.Close())
 	}
 	return &Store{db: db}, nil
 }
@@ -79,18 +78,33 @@ func Create(ctx context.Context, path string, r dora.Records) (err error) {
 	defer func() {
 		err = errors.Join(err, db.Close())
 		if err != nil {
-			_ = os.Remove(path)
+			err = errors.Join(err, removeIfThere(path))
 		}
 	}()
 	return write(ctx, db, r)
 }
 
-func write(ctx context.Context, db *sql.DB, r dora.Records) error {
+// removeIfThere removes the file at path, which SQLite makes only once
+// something is written.
+func removeIfThere(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func write(ctx context.Context, db *sql.DB, r dora.Records) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() {
+		// ErrTxDone means that the transaction was committed, or already
+		// rolled back because ctx ended.
+		if rollbackErr := tx.Rollback(); !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, rollbackErr)
+		}
+	}()
 
 	if _, err := tx.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("creating schema: %w", err)
@@ -466,8 +480,16 @@ func parseNullTime(s sql.NullString) (*time.Time, error) {
 	return &t, nil
 }
 
+// collect returns what scan reads from each of rows, and closes rows.
 func collect[T any](rows *sql.Rows, scan func(*sql.Rows) (T, error)) ([]T, error) {
-	defer func() { _ = rows.Close() }()
+	items, err := scanAll(rows, scan)
+	if err := errors.Join(err, rows.Close()); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func scanAll[T any](rows *sql.Rows, scan func(*sql.Rows) (T, error)) ([]T, error) {
 	items := []T{}
 	for rows.Next() {
 		item, err := scan(rows)
@@ -476,7 +498,10 @@ func collect[T any](rows *sql.Rows, scan func(*sql.Rows) (T, error)) ([]T, error
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func formatTime(t time.Time) string {

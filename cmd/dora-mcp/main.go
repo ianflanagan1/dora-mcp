@@ -45,7 +45,7 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, args []string, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stderr io.Writer) (err error) {
 	flags := flag.NewFlagSet("dora-mcp", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dbPath := flags.String("db", "data/dora.sqlite", "path to the SQLite database")
@@ -63,7 +63,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = st.Close() }()
+	defer func() { err = errors.Join(err, st.Close()) }()
 	mcpServer := server.NewServer(st, version)
 
 	switch *transport {
