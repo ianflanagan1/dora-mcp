@@ -2,7 +2,18 @@ version: '3'
 
 tasks:
   setup:
-    desc: Let direnv load the devbox environment
+    desc: Set up the main worktree, once after cloning (safe to re-run)
+    aliases: [setup:main-worktree]
+    cmds:
+      - task: setup:once-per-main-or-stack-worktree
+
+  setup:stack-worktree:
+    desc: Set up a new stack worktree; stack-worktrees new runs it
+    cmds:
+      - task: setup:once-per-main-or-stack-worktree
+
+  setup:once-per-main-or-stack-worktree:
+    desc: What the main worktree and each stack worktree need of their own; part of setup and setup:stack-worktree
     cmds:
       - if command -v devbox >/dev/null && command -v direnv >/dev/null; then direnv allow; fi
 
